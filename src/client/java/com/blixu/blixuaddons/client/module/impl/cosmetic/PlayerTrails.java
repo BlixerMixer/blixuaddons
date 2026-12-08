@@ -140,6 +140,7 @@ public class PlayerTrails extends Module {
 
 		if (com.blixu.blixuaddons.client.feature.PlayerEditorCamera.active()) {
 			drawDemo(ctx, ctx.time, px, py + 2.7, pz, 0.45f);
+			com.blixu.blixuaddons.client.feature.CosmeticParts.report("trails", "Player Trail", px, py + 2.6, pz, 0.6f);
 		}
 		boolean firstPersonView = mc.options.getCameraType().isFirstPerson();
 		if (firstPersonView ? !firstPerson.get() : !thirdPerson.get()) return;

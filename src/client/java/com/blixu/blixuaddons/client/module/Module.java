@@ -94,9 +94,26 @@ public abstract class Module {
 	public void onHud(GuiGraphicsExtractor g, float dt) {}
 
 	/** Live preview shown next to the settings in the menu. */
-	public enum Preview { NONE, SCENE, FLAT, FIRST_PERSON }
+	/** POV: the SCENE helpers seen from your eyes (perspective camera at {@link #povEye()}, real block models). */
+	public enum Preview { NONE, SCENE, FLAT, FIRST_PERSON, POV }
+
+	/** A real block model in a POV preview, centred on (x, y, z). */
+	public record PreviewBlock(double x, double y, double z, net.minecraft.world.item.ItemStack stack) {}
+
+	/** POV previews: where your eyes are and what you look at (scene units = blocks). */
+	public net.minecraft.world.phys.Vec3 povEye() { return new net.minecraft.world.phys.Vec3(0.7, 1.3, 3.0); }
+	public net.minecraft.world.phys.Vec3 povTarget() { return net.minecraft.world.phys.Vec3.ZERO; }
+
+	/** POV previews: the real blocks around the scene. */
+	public void previewBlocks(java.util.List<PreviewBlock> out) {}
 
 	public Preview preview() { return Preview.NONE; }
+
+	/** Shown as one long card across the bottom of its tab, its sections side by side. */
+	public boolean wideCard() { return false; }
+
+	/** Height of the menu's live preview window; small previews can ask for less. */
+	public float previewHeight() { return 118; }
 
 	/**
 	 * SCENE previews: build a small 3D scene around the origin (1 unit = 1 block, about 4 units

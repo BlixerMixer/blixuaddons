@@ -1,0 +1,3 @@
+slayer.json and diana.json are copies of constants/SlayerProfitTrackerItems.json and constants/DianaDrops.json
+from the SkyHanni-REPO (https://github.com/hannibal002/SkyHanni-REPO), MIT License, Copyright (c) hannibal002 and
+SkyHanni contributors. blixuAddons downloads the current versions at launch and uses these copies when offline.

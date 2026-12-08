@@ -45,6 +45,18 @@ void main() {
     float best = 0.0;
     vec2 bestOff = vec2(0.0);
     bool low = Global.y > 0.5;
+    if (PxPerBlock <= 0.0) {
+        // Hand glow: its object is one big silhouette, so a coarse 5x5 grid over the search box can't
+        // miss it. Pixels with nothing nearby (most of the screen) stop here after 25 taps instead of 128.
+        bool any = false;
+        for (int gy = -2; gy <= 2 && !any; gy++)
+            for (int gx = -2; gx <= 2 && !any; gx++)
+                any = texture(InSampler, texCoord + vec2(gx, gy) * (Radius * 0.5) * texel).a > 0.0;
+        if (!any) {
+            fragColor = vec4(0.5, 0.5, 0.0, 0.0);
+            return;
+        }
+    }
     int rings = low ? 4 : 8;
     int dirs = low ? 10 : 16;
     // per-pixel jitter turns the ring steps into fine noise, which the blur after this smooths away
@@ -54,6 +66,10 @@ void main() {
         // quadratic spacing: fine steps near the silhouette (small, far objects), long reach for near ones
         float f = (float(ring) - 0.5 + jitter) / float(rings);
         float r = Radius * f * f;
+        // exact early exit: a hit this far out scores at most 1 - r / maxReach (radiusAt never exceeds
+        // Radius; per-look radius sliders go up to 2x, the hand uses 1x), so once that can't beat the best, stop
+        float maxReach = PxPerBlock <= 0.0 ? Radius : Radius * 2.0;
+        if (best >= 1.0 - r / maxReach) break;
         for (int i = 0; i < 16; i++) {
             if (i >= dirs) break;
             float ang = 6.2831853 * (float(i) + jitter + 0.5 * float(ring & 1)) / float(dirs);

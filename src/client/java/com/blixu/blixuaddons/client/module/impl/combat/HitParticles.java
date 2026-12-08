@@ -152,6 +152,11 @@ public class HitParticles extends Module {
 	}
 
 	@Override
+	public float previewHeight() {
+		return 80; // a small figure: a shorter window, less dead space
+	}
+
+	@Override
 	public void renderPreview(WorldCtx ctx, float time) {
 		float dt = Math.max(0f, Math.min(0.1f, time - lastPreviewTime));
 		lastPreviewTime = time;

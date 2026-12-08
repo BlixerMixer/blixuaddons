@@ -36,8 +36,8 @@ void main() {
     vDir = Position;
     vColorA = Color;
     vColorB = vec3(float(UV1.x), float(UV1.y), float(UV2.x)) / 255.0;
-    float packed = float(UV2.y);
+    float starsPacked = float(UV2.y);
     vLow = Normal.x > 0.5 ? 1.0 : 0.0;
     vStyle = int(floor(UV0.y / 4.0));
-    vParams = vec4(UV0.x, mod(UV0.y, 4.0), mod(packed, 128.0) / 100.0, floor(packed / 128.0) / 100.0);
+    vParams = vec4(UV0.x, mod(UV0.y, 4.0), mod(starsPacked, 128.0) / 100.0, floor(starsPacked / 128.0) / 100.0);
 }

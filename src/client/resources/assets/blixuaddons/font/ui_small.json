@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "ttf",
-      "file": "blixuaddons:inter_regular.ttf",
+      "file": "blixuaddons:rubik_medium.ttf",
       "size": 8.0,
       "oversample": 4.0,
       "shift": [

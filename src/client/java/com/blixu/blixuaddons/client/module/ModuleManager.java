@@ -81,6 +81,8 @@ public final class ModuleManager {
 		register(new com.blixu.blixuaddons.client.module.impl.AlwaysFocused());
 		register(new com.blixu.blixuaddons.client.module.impl.slayer.VoidgloomVisuals());
 		register(new com.blixu.blixuaddons.client.module.impl.slayer.RareDropAlert());
+		register(new com.blixu.blixuaddons.client.module.impl.hud.ProfitTracker());
+		register(new com.blixu.blixuaddons.client.module.impl.slayer.SvenVisuals());
 		register(new com.blixu.blixuaddons.client.module.impl.cosmetic.PlayerSpin());
 		// World
 		register(new ColorGrading());
@@ -91,6 +93,7 @@ public final class ModuleManager {
 		register(new BlockOverlay());
 		// Camera
 		register(new Freelook());
+		register(new com.blixu.blixuaddons.client.module.impl.camera.ThirdPersonAim());
 		register(new CameraTweaks());
 	}
 

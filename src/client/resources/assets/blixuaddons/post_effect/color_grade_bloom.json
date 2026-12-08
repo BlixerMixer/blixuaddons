@@ -1,9 +1,18 @@
 {
   "targets": {
     "swap": {},
-    "bright": {},
-    "blur_a": {},
-    "blur_b": {}
+    "bright": {
+      "width": 960,
+      "height": 540
+    },
+    "blur_a": {
+      "width": 960,
+      "height": 540
+    },
+    "blur_b": {
+      "width": 960,
+      "height": 540
+    }
   },
   "passes": [
     {
@@ -81,7 +90,7 @@
             "value": [
               1,
               0,
-              8,
+              5,
               0
             ]
           }
@@ -107,7 +116,7 @@
             "value": [
               0,
               1,
-              8,
+              5,
               0
             ]
           }

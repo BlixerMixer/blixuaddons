@@ -45,6 +45,7 @@ public final class WorldCtx {
 		xrayLines.clear();
 		xrayGlow.clear();
 		this.cam = cameraPos;
+		this.sk = 1f;
 		orientation.transform(1, 0, 0, right);
 		orientation.transform(0, 1, 0, up);
 		orientation.transform(0, 0, -1, forward);
@@ -54,9 +55,27 @@ public final class WorldCtx {
 		this.time = Colors.seconds();
 	}
 
-	public float rx(double x) { return (float) (x - cam.x); }
-	public float ry(double y) { return (float) (y - cam.y); }
-	public float rz(double z) { return (float) (z - cam.z); }
+	// Scoped size scale (Third Person Aim's player size): between pushScale and popScale every world
+	// point is pulled toward the anchor by k and every world-space size is multiplied by k, so a whole
+	// set of cosmetics shrinks with the player without each piece knowing about it. Line widths are
+	// screen pixels and stay as they are.
+	private double sax, say, saz;
+	private float sk = 1f;
+
+	public void pushScale(double anchorX, double anchorY, double anchorZ, float k) {
+		sax = anchorX; say = anchorY; saz = anchorZ; sk = k;
+	}
+
+	public void popScale() {
+		sk = 1f;
+	}
+
+	/** Current size scale (1 outside a pushScale scope). */
+	public float k() { return sk; }
+
+	public float rx(double x) { return (float) ((sk == 1f ? x : sax + (x - sax) * sk) - cam.x); }
+	public float ry(double y) { return (float) ((sk == 1f ? y : say + (y - say) * sk) - cam.y); }
+	public float rz(double z) { return (float) ((sk == 1f ? z : saz + (z - saz) * sk) - cam.z); }
 
 	/** True if the point is in front of the camera (cheap cull for markers/labels). */
 	public boolean inFront(double x, double y, double z) {
@@ -134,7 +153,7 @@ public final class WorldCtx {
 	/** Ring lying in the XZ plane, tilted by pitch (around X) then roll (around Z), radians. */
 	public void ring(GeoBatch b, double cx, double cy, double cz, float radius, float thickness, float pitch, float roll,
 					 int inner, int outer, int segments) {
-		Shapes.ring(b, rx(cx), ry(cy), rz(cz), radius, thickness, pitch, 0f, roll, inner, outer, segments);
+		Shapes.ring(b, rx(cx), ry(cy), rz(cz), radius * sk, thickness * sk, pitch, 0f, roll, inner, outer, segments);
 	}
 
 	// ------------------------------------------------------------------ billboards
@@ -142,7 +161,7 @@ public final class WorldCtx {
 	/** Camera-facing shape centred on a world point. {@code dirX/Y/Z} only matter for SPARK. */
 	public void billboard(GeoBatch b, double x, double y, double z, float size, float rotation, int color, Shape shape,
 						  float dirX, float dirY, float dirZ) {
-		Shapes.billboard(b, rx(x), ry(y), rz(z), right, up, size, rotation, color, shape, dirX, dirY, dirZ);
+		Shapes.billboard(b, rx(x), ry(y), rz(z), right, up, size * sk, rotation, color, shape, dirX, dirY, dirZ);
 	}
 
 	public void billboard(GeoBatch b, double x, double y, double z, float size, float rotation, int color, Shape shape) {
@@ -153,6 +172,8 @@ public final class WorldCtx {
 	public void ribbon(GeoBatch b, double x1, double y1, double z1, double x2, double y2, double z2,
 					   float w1, float w2, int c1, int c2) {
 		float ax = rx(x1), ay = ry(y1), az = rz(z1), bx = rx(x2), by = ry(y2), bz = rz(z2);
+		w1 *= sk;
+		w2 *= sk;
 		float dx = bx - ax, dy = by - ay, dz = bz - az;
 		// side = dir x (point - camera), so the strip turns its face to the camera
 		float vx = (ax + bx) / 2, vy = (ay + by) / 2, vz = (az + bz) / 2;

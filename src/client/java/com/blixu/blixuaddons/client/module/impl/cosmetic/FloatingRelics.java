@@ -23,14 +23,15 @@ import org.joml.Quaternionf;
 public class FloatingRelics extends Module {
 	public enum Model {
 		DIAMOND("Floating diamond"), CRYSTAL("Orbiting crystal"), RING("Rotating ring"), CRESCENT("Crescent ornament"),
-		RUNE("Stylized rune"), STAR("Floating star"), SHARD("Geometric shard"), ORNAMENT("Ornament (custom)"), STAR_OF_DAVID("Star of David");
+		RUNE("Stylized rune"), STAR("Floating star"), SHARD("Geometric shard"), ORNAMENT("Ornament (custom)"), STAR_OF_DAVID("Star of David"),
+		HOURGLASS("Hourglass"), TESSERACT("Tesseract"), ATOM("Atom"), LANTERN("Lantern"), INFINITY("Infinity loop");
 		public final String label;
 		Model(String l) { label = l; }
 	}
 
 	public enum SlotModel {
 		SAME("Same as main"), DIAMOND("Diamond"), CRYSTAL("Crystal"), RING("Ring"), CRESCENT("Crescent"), RUNE("Rune"), STAR("Star"), SHARD("Shard"), ORNAMENT("Ornament"),
-		STAR_OF_DAVID("Star of David");
+		STAR_OF_DAVID("Star of David"), HOURGLASS("Hourglass"), TESSERACT("Tesseract"), ATOM("Atom"), LANTERN("Lantern"), INFINITY("Infinity loop");
 		public final String label;
 		SlotModel(String l) { label = l; }
 	}
@@ -94,6 +95,133 @@ public class FloatingRelics extends Module {
 		meshes[Model.SHARD.ordinal()] = Mesh.shard(0.1f);
 		meshes[Model.ORNAMENT.ordinal()] = ornament();
 		meshes[Model.STAR_OF_DAVID.ordinal()] = Mesh.starOfDavid(0.16f, 0.022f, 0.04f);
+		meshes[Model.HOURGLASS.ordinal()] = hourglass();
+		meshes[Model.TESSERACT.ordinal()] = tesseract();
+		meshes[Model.ATOM.ordinal()] = atom();
+		meshes[Model.LANTERN.ordinal()] = lantern();
+		meshes[Model.INFINITY.ordinal()] = infinity();
+	}
+
+	// ------------------------------------------------------------------ newer relics (original shapes)
+
+	/** Two glass bulbs meeting at a narrow neck, between round caps, held by three posts. */
+	private static Mesh hourglass() {
+		Mesh m = new Mesh();
+		Mesh.addCone(m, 14, 0.085f, 0.012f, 0.1f, -0.1f, false); // lower bulb
+		Mesh.addCone(m, 14, 0.012f, 0.085f, 0.1f, 0f, false);    // upper bulb
+		Mesh.addCone(m, 14, 0.11f, 0.11f, 0.018f, -0.118f, true); // caps
+		Mesh.addCone(m, 14, 0.11f, 0.11f, 0.018f, 0.1f, true);
+		for (int i = 0; i < 3; i++) {
+			float a = Mth.TWO_PI * i / 3;
+			Mesh.addBox(m, Mth.cos(a) * 0.095f, 0, Mth.sin(a) * 0.095f, 0.008f, 0.1f, 0.008f, 0.2f, 0.2f);
+		}
+		return m;
+	}
+
+	/** A cube frame of bars around a smaller solid cube, corners joined by struts. */
+	private static Mesh tesseract() {
+		Mesh m = new Mesh();
+		float o = 0.13f, b = 0.009f, in = 0.055f;
+		for (int a = 0; a < 3; a++) {
+			for (int u = -1; u <= 1; u += 2) {
+				for (int w = -1; w <= 1; w += 2) {
+					float[] c = new float[3], h = new float[3];
+					c[a] = 0; h[a] = o;
+					c[(a + 1) % 3] = u * o; h[(a + 1) % 3] = b;
+					c[(a + 2) % 3] = w * o; h[(a + 2) % 3] = b;
+					Mesh.addBox(m, c[0], c[1], c[2], h[0], h[1], h[2], 0.2f, 0.4f);
+				}
+			}
+		}
+		Mesh.addBox(m, 0, 0, 0, in, in, in, 0.6f, 1f);
+		for (int x = -1; x <= 1; x += 2)
+			for (int y = -1; y <= 1; y += 2)
+				for (int z = -1; z <= 1; z += 2) m.edge(x * o, y * o, z * o, x * in, y * in, z * in);
+		return m;
+	}
+
+	/** A faceted core with three orbit rings tilted around it. */
+	private static Mesh atom() {
+		Mesh m = Mesh.bipyramid(8, 0.05f, 0.05f, 0.05f);
+		for (int k = 0; k < 3; k++) {
+			float yaw = Mth.TWO_PI * k / 3, tilt = 1.15f;
+			float[][] pts = new float[33][];
+			for (int i = 0; i <= 32; i++) {
+				float a = Mth.TWO_PI * i / 32;
+				float x = Mth.cos(a) * 0.15f, y = Mth.sin(a) * 0.15f;
+				// tilt the ring about X, then turn it about Y
+				float y2 = y * Mth.cos(tilt), z2 = y * Mth.sin(tilt);
+				pts[i] = new float[] {x * Mth.cos(yaw) + z2 * Mth.sin(yaw), y2, -x * Mth.sin(yaw) + z2 * Mth.cos(yaw)};
+			}
+			tube(m, pts, 0.008f, 1f);
+		}
+		return m;
+	}
+
+	/** Lantern: square frame with glowing glass sides, a pointed roof, a base and a handle ring. */
+	private static Mesh lantern() {
+		Mesh m = new Mesh();
+		float w = 0.065f, h = 0.09f;
+		Mesh.addBox(m, 0, 0, 0, w * 0.92f, h, w * 0.92f, 1f, 1f);     // glass body (bright end of the gradient)
+		for (int x = -1; x <= 1; x += 2)
+			for (int z = -1; z <= 1; z += 2) Mesh.addBox(m, x * w, 0, z * w, 0.01f, h, 0.01f, 0f, 0f); // corner posts
+		Mesh.addBox(m, 0, -h - 0.012f, 0, w + 0.012f, 0.012f, w + 0.012f, 0f, 0f); // base
+		Mesh.addCone(m, 4, (w + 0.02f) * 1.41f, 0f, 0.06f, h, true);              // roof
+		float[][] pts = new float[17][];
+		for (int i = 0; i <= 16; i++) {
+			float a = Mth.PI * i / 16;
+			pts[i] = new float[] {Mth.cos(a) * 0.035f, h + 0.06f + Mth.sin(a) * 0.04f, 0};
+		}
+		tube(m, pts, 0.006f, 0f);
+		return m;
+	}
+
+	/** A figure-eight (lemniscate) tube standing upright. */
+	private static Mesh infinity() {
+		Mesh m = new Mesh();
+		int n = 48;
+		float[][] pts = new float[n + 1][];
+		for (int i = 0; i <= n; i++) {
+			float t = Mth.TWO_PI * i / n, d = 1f + Mth.sin(t) * Mth.sin(t);
+			float x = 0.17f * Mth.cos(t) / d, y = 0.17f * Mth.sin(t) * Mth.cos(t) / d;
+			pts[i] = new float[] {x, y, 0.025f * Mth.sin(t)}; // a slight twist so the crossing doesn't touch
+		}
+		tube(m, pts, 0.017f, 0.6f);
+		return m;
+	}
+
+	/** Six-sided tube along a polyline (gradient {@code tv} along its whole length). */
+	private static void tube(Mesh m, float[][] pts, float r, float tv) {
+		int sides = 6;
+		float[] prev = null;
+		for (int i = 0; i < pts.length; i++) {
+			float[] a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+			float tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+			float tl = Mth.sqrt(tx * tx + ty * ty + tz * tz);
+			if (tl < 1e-6f) continue;
+			tx /= tl; ty /= tl; tz /= tl;
+			// frame: a reference axis not along the tangent
+			float rx = Math.abs(tz) < 0.9f ? 0 : 1, ry = 0, rz = Math.abs(tz) < 0.9f ? 1 : 0;
+			float n1x = ty * rz - tz * ry, n1y = tz * rx - tx * rz, n1z = tx * ry - ty * rx;
+			float nl = Mth.sqrt(n1x * n1x + n1y * n1y + n1z * n1z);
+			n1x /= nl; n1y /= nl; n1z /= nl;
+			float n2x = ty * n1z - tz * n1y, n2y = tz * n1x - tx * n1z, n2z = tx * n1y - ty * n1x;
+			float[] ring = new float[sides * 3];
+			for (int j = 0; j < sides; j++) {
+				float ang = Mth.TWO_PI * j / sides, c = Mth.cos(ang) * r, sn = Mth.sin(ang) * r;
+				ring[j * 3] = pts[i][0] + n1x * c + n2x * sn;
+				ring[j * 3 + 1] = pts[i][1] + n1y * c + n2y * sn;
+				ring[j * 3 + 2] = pts[i][2] + n1z * c + n2z * sn;
+			}
+			if (prev != null) {
+				for (int j = 0; j < sides; j++) {
+					int k = (j + 1) % sides;
+					m.quad(prev[j * 3], prev[j * 3 + 1], prev[j * 3 + 2], ring[j * 3], ring[j * 3 + 1], ring[j * 3 + 2],
+						ring[k * 3], ring[k * 3 + 1], ring[k * 3 + 2], prev[k * 3], prev[k * 3 + 1], prev[k * 3 + 2], tv, tv, tv, tv);
+				}
+			}
+			prev = ring;
+		}
 	}
 
 	/** Flat tablet with an engraved-looking (raised) angular glyph. */
@@ -165,7 +293,10 @@ public class FloatingRelics extends Module {
 		boolean fp = ctx.mc.options.getCameraType().isFirstPerson();
 		if (fp ? !firstPerson.get() : !thirdPerson.get()) return;
 
+		float size = com.blixu.blixuaddons.client.module.impl.camera.ThirdPersonAim.selfScale();
+		if (size != 1f) ctx.pushScale(px, py, pz, size); // shrink with your model (Third Person Aim)
 		drawRelics(ctx, cx, cy, cz, trail);
+		ctx.popScale();
 	}
 
 	private void drawRelics(WorldCtx ctx, double cx, double cy, double cz, ParticlePool trail) {
@@ -210,6 +341,7 @@ public class FloatingRelics extends Module {
 			int ca = Colors.withAlpha(Colors.scale(primary.argb(i / (float) n), bright), op);
 			int cb = Colors.withAlpha(Colors.scale(secondary.argb(i / (float) n), bright), op);
 			meshes[mdl.ordinal()].draw(ctx, ctx.fill, wx, wy, wz, rot, s, cb, ca, 0.8f, edge, 2f);
+			com.blixu.blixuaddons.client.feature.CosmeticParts.report("relics", "Relic " + (i + 1), wx, wy, wz, 0.2f * s, cx, wy, cz);
 			if (innerCore.get()) {
 				float beat = 0.7f + 0.3f * Mth.sin(ctx.time * 3f + i);
 				ctx.billboard(ctx.glow, wx, wy, wz, 0.07f * s * beat, 0, Colors.withAlpha(0xFFFFFFFF, 0.9f * op), Shape.SOFT);

@@ -14,59 +14,45 @@ flat in int vStyle;
 
 out vec4 fragColor;
 
-float hash13(vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
-}
-
-vec3 hash33(vec3 p) {
-    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yxz + 33.33);
-    return fract((p.xxy + p.yxx) * p.zyx);
-}
+#moj_import <blixuaddons:noise.glsl>
 
 float noise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    float n000 = hash13(i), n100 = hash13(i + vec3(1, 0, 0));
-    float n010 = hash13(i + vec3(0, 1, 0)), n110 = hash13(i + vec3(1, 1, 0));
-    float n001 = hash13(i + vec3(0, 0, 1)), n101 = hash13(i + vec3(1, 0, 1));
-    float n011 = hash13(i + vec3(0, 1, 1)), n111 = hash13(i + vec3(1, 1, 1));
-    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
-               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+    return valueNoise3(p);
 }
 
+// the sky's thresholds were tuned on the raw (un-rescaled) fbm sum
 float fbm(vec3 p, int octaves) {
+    return fbm3(p, octaves) * (1.0 - pow(0.5, float(octaves)));
+}
+
+// fbm (scaled like fbm()) that returns 0 as soon as it can no longer exceed {@code need}: callers that
+// only use the value above that threshold get exactly the same result for far less work in empty sky.
+float fbmAbove(vec3 p, int octaves, float need) {
+    float minAmp = exp2(-float(octaves)), norm = 1.0 - minAmp;
     float sum = 0.0, amp = 0.5;
     for (int i = 0; i < 5; i++) {
         if (i >= octaves) break;
-        sum += noise3(p) * amp;
+        sum += valueNoise3(p) * amp;
         p = p * 2.03 + vec3(1.7, 9.2, 4.1);
         amp *= 0.5;
+        // fbm() = sum (all octaves, unnormalised): the most it can still reach is sum + the remaining weights
+        if (sum + amp * 2.0 - minAmp <= need) return 0.0;
     }
     return sum;
 }
 
 // Stars on a 3D grid around the unit sphere: one candidate per cell, round core, slow twinkle.
+// A star sits in the middle 60% of its cell and is at most 0.16 cells wide, so it never reaches a
+// neighbouring cell: only the pixel's own cell can light it (27x fewer lookups than scanning around).
 float stars(vec3 d, float scale, float density, float t) {
     vec3 p = d * scale;
-    vec3 cell = floor(p);
-    float result = 0.0;
-    for (int z = -1; z <= 1; z++)
-    for (int y = -1; y <= 1; y++)
-    for (int x = -1; x <= 1; x++) {
-        vec3 c = cell + vec3(x, y, z);
-        float h = hash13(c);
-        if (h > density) continue;
-        vec3 pos = c + 0.2 + 0.6 * hash33(c);
-        float dist = length(p - pos);
-        float size = 0.06 + 0.1 * hash13(c + 7.0);
-        float twinkle = 0.65 + 0.35 * sin(t * (1.0 + 3.0 * hash13(c + 3.0)) + h * 50.0);
-        result += smoothstep(size, 0.0, dist) * twinkle * (0.4 + 0.6 * hash13(c + 11.0));
-    }
-    return result;
+    vec3 c = floor(p);
+    float h = hash13(c);
+    if (h > density) return 0.0;
+    vec3 pos = c + 0.2 + 0.6 * hash33(c);
+    float size = 0.06 + 0.1 * hash13(c + 7.0);
+    float twinkle = 0.65 + 0.35 * sin(t * (1.0 + 3.0 * hash13(c + 3.0)) + h * 50.0);
+    return smoothstep(size, 0.0, length(p - pos)) * twinkle * (0.4 + 0.6 * hash13(c + 11.0));
 }
 
 vec3 nebulaSky(vec3 d, float t, float intensity, bool low) {
@@ -84,15 +70,18 @@ vec3 nebulaSky(vec3 d, float t, float intensity, bool low) {
     int oct = low ? 3 : 5;
     vec3 q = d * 2.1 + vec3(t * 0.004, 0.0, t * 0.0025);
     // Low-End Mode: one warp channel reused for all three axes, fewer octaves everywhere
-    float w0 = fbm(q + 3.3, oct);
-    vec3 warp = low ? vec3(w0, w0 * 0.8, 1.0 - w0) : vec3(w0, fbm(q + 7.7, oct), fbm(q + 1.1, oct));
-    float n = fbm(q + warp * 1.6, oct);
+    int woct = max(oct - 1, 2); // the warp only bends broad swirls: its finest octave never shows
+    float w0 = fbm(q + 3.3, woct);
+    vec3 warp = low ? vec3(w0, w0 * 0.8, 1.0 - w0) : vec3(w0, fbm(q + 7.7, woct), fbm(q + 1.1, woct));
+    // cloud is 0 below n = 0.42, so stop summing as soon as n can't reach it (most of the sky is empty space)
+    float n = fbmAbove(q + warp * 1.6, oct, 0.42);
     float cloud = smoothstep(0.42, 0.85, n) * mix(0.25, 1.0, band);
-    float tint = low ? smoothstep(0.3, 0.75, w0) : smoothstep(0.3, 0.75, fbm(q * 1.7 - warp, oct));
+    // colour and dust only matter where there is nebula (dust outside the band is multiplied away anyway)
+    float tint = low || cloud <= 0.0 ? smoothstep(0.3, 0.75, w0) : smoothstep(0.3, 0.75, fbm(q * 1.7 - warp, oct));
     vec3 nebula = mix(colA, colB, tint);
 
     // Dark dust lanes cut through the brightest parts.
-    float dust = low ? 0.0 : smoothstep(0.5, 0.72, fbm(d * 6.0 + warp * 0.8 + 5.0, 4)) * band;
+    float dust = low || band < 0.01 ? 0.0 : smoothstep(0.5, 0.72, fbm(d * 6.0 + warp * 0.8 + 5.0, 4)) * band;
     float neb = cloud * (1.0 - dust * 0.75) * intensity;
     color += nebula * neb * 0.9;
     // Hot emission knots: whiter where the cloud is densest.
@@ -109,9 +98,8 @@ vec3 nebulaSky(vec3 d, float t, float intensity, bool low) {
     return color;
 }
 
-// fbm rescaled to 0..1 whatever the octave count (value noise centres it on 0.5)
 float fbmN(vec3 p, int octaves) {
-    return fbm(p, octaves) / (1.0 - pow(0.5, float(octaves)));
+    return fbm3(p, octaves);
 }
 
 // ---- Aurora: thin folding sheets of light, marched up through their height so the rays hang
@@ -161,11 +149,23 @@ vec3 auroraSky(vec3 d, float t, vec3 colA, vec3 colB, float intensity, bool low)
 // the cloud toward the sun, scatters forward around the sun, and the far layer fades into haze ----
 
 float cloudDensity(vec3 p, float t, float coverage, int oct) {
-    vec3 q = p * 1.5 + vec3(t * 0.02, t * 0.004, t * 0.01);
-    float shape = fbmN(q, oct);
     float h = (p.y - 1.0) / 0.6;
     float profile = smoothstep(0.0, 0.2, h) * smoothstep(1.0, 0.4, h); // flat bases, rounded tops
-    return clamp((shape - coverage) * 3.5 - (1.0 - profile), 0.0, 1.0);
+    // the shape must beat this for any cloud here; fbm octaves are added coarse to fine, and as soon as
+    // even the most the remaining octaves could add can't reach it, this point is clear sky: stop early.
+    // Same result as the full sum, far cheaper in open sky.
+    float need = coverage + (1.0 - profile) / 3.5;
+    vec3 q = p * 1.5 + vec3(t * 0.02, t * 0.004, t * 0.01);
+    float minAmp = exp2(-float(oct)), norm = 1.0 - minAmp;
+    float sum = 0.0, amp = 0.5;
+    for (int i = 0; i < 5; i++) {
+        if (i >= oct) break;
+        sum += valueNoise3(q) * amp;
+        q = q * 2.03 + vec3(1.7, 9.2, 4.1);
+        amp *= 0.5;
+        if ((sum + amp * 2.0 - minAmp) / norm <= need) return 0.0;
+    }
+    return clamp((sum / norm - coverage) * 3.5 - (1.0 - profile), 0.0, 1.0);
 }
 
 /** rgb = in-scattered cloud light, a = sky transmittance left behind the clouds. */

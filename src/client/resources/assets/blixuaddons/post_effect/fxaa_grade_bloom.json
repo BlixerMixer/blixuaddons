@@ -1,0 +1,224 @@
+{
+  "targets": {
+    "bright": {
+      "width": 960,
+      "height": 540
+    },
+    "blur_a": {
+      "width": 960,
+      "height": 540
+    },
+    "blur_b": {
+      "width": 960,
+      "height": 540
+    },
+    "aa": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/fxaa",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "aa",
+      "uniforms": {
+        "FxaaConfig": [
+          {
+            "name": "Subpixel",
+            "type": "float",
+            "value": 0.75
+          },
+          {
+            "name": "EdgeThreshold",
+            "type": "float",
+            "value": 0.125
+          },
+          {
+            "name": "EdgeMin",
+            "type": "float",
+            "value": 0.0312
+          },
+          {
+            "name": "Spread",
+            "type": "float",
+            "value": 12.0
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/bloom_bright",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "aa",
+          "bilinear": true
+        }
+      ],
+      "output": "bright",
+      "uniforms": {
+        "GradeConfig": [
+          {
+            "name": "A",
+            "type": "vec4",
+            "value": [
+              0,
+              1,
+              1,
+              1
+            ]
+          },
+          {
+            "name": "B",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "C",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          {
+            "name": "D",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/hud_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "bright",
+          "bilinear": true
+        }
+      ],
+      "output": "blur_a",
+      "uniforms": {
+        "HudBlurConfig": [
+          {
+            "name": "Dir",
+            "type": "vec4",
+            "value": [
+              1,
+              0,
+              5,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/hud_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "blur_a",
+          "bilinear": true
+        }
+      ],
+      "output": "blur_b",
+      "uniforms": {
+        "HudBlurConfig": [
+          {
+            "name": "Dir",
+            "type": "vec4",
+            "value": [
+              0,
+              1,
+              5,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/color_grade_bloom",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "aa",
+          "bilinear": false
+        },
+        {
+          "sampler_name": "Bloom",
+          "target": "blur_b",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "GradeConfig": [
+          {
+            "name": "A",
+            "type": "vec4",
+            "value": [
+              0,
+              1,
+              1,
+              1
+            ]
+          },
+          {
+            "name": "B",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "C",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          {
+            "name": "D",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "ttf",
-      "file": "blixuaddons:inter_bold.ttf",
+      "file": "blixuaddons:rubik_bold.ttf",
       "size": 13.0,
       "oversample": 4.0,
       "shift": [

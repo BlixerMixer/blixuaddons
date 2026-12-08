@@ -17,7 +17,10 @@ public abstract class AvatarSpinMixin {
 	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
 	private void blixuaddons$spin(Avatar entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
 		if (entity != Minecraft.getInstance().player) return;
-		PlayerSpin spin = ModuleManager.active(PlayerSpin.class);
+		// Third Person Aim: shrink only your own model, only in third person (inventory previews stay normal)
+		var aim = ModuleManager.active(com.blixu.blixuaddons.client.module.impl.camera.ThirdPersonAim.class);
+		if (aim != null && aim.shrinking()) state.scale *= aim.playerScale.getF();
+		PlayerSpin spin = PlayerSpin.showing(); // never inside the Player Customizer
 		if (spin == null) return;
 		float head = state.bodyRot + state.yRot; // where the head really looks
 		state.bodyRot = spin.bodyYaw();

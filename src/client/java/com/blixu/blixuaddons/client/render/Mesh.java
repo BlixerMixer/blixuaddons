@@ -66,6 +66,7 @@ public final class Mesh {
 	public void draw(WorldCtx ctx, GeoBatch faces, double x, double y, double z, Quaternionf rot, float scale,
 					 int colorA, int colorB, float shade, int edgeColor, float edgeWidth) {
 		float ox = ctx.rx(x), oy = ctx.ry(y), oz = ctx.rz(z);
+		scale *= ctx.k(); // shrinks with the player (WorldCtx.pushScale)
 		for (int t = 0; t < triCount; t++) {
 			int i = t * 9;
 			rot.transform(A.set(tri[i], tri[i + 1], tri[i + 2]).mul(scale));

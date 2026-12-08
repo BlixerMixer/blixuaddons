@@ -30,6 +30,11 @@ public abstract class EntityRenderSkipMixin {
 			cir.setReturnValue(false);
 			return;
 		}
+		// Sven Tier V: other players' wolves (and optionally your Chiefs that aren't possessed) stay hidden
+		if (com.blixu.blixuaddons.client.module.impl.slayer.SvenVisuals.hidden(entity)) {
+			cir.setReturnValue(false);
+			return;
+		}
 		if (!(entity instanceof ArmorStand stand) || !stand.isInvisible() || stand.isCustomNameVisible() || stand.isCurrentlyGlowing()) return;
 		for (EquipmentSlot slot : SLOTS) if (!stand.getItemBySlot(slot).isEmpty()) return;
 		cir.setReturnValue(false);

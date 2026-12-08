@@ -64,9 +64,14 @@ public class ActiveModulesHud extends Module {
 	}
 
 	@Override
+	public float previewHeight() {
+		return 62; // three short rows
+	}
+
+	@Override
 	public void drawPreview(net.minecraft.client.gui.GuiGraphicsExtractor g, float x, float y, float w, float h, float time) {
 		String[] names = {"Hit Particles", "Atmosphere", "Freelook"};
-		float ry = y + 18;
+		float ry = y + (rightSide.get() ? 6 : 18); // the LIVE badge sits top left
 		for (String n : names) {
 			float tw = com.blixu.blixuaddons.client.render.Ui.width(n, com.blixu.blixuaddons.client.render.UiFont.BODY) + 10;
 			float rx = rightSide.get() ? x + w - 8 - tw : x + 8;

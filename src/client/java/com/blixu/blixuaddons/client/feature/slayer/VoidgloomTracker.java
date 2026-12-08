@@ -45,6 +45,10 @@ public final class VoidgloomTracker {
 	private static final Pattern HITS = Pattern.compile("(\\d+)\\s*Hits?\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern HP = Pattern.compile("([\\d.,]+)\\s*([kKmMbB]?)(?:\\s*/\\s*([\\d.,]+)\\s*([kKmMbB]?))?\\s*❤");
 	private static final Pattern TIMER = Pattern.compile("^(\\d{1,2}):(\\d{2})$");
+	/** The line under a slayer boss naming who spawned it. */
+	private static final Pattern OWNER = Pattern.compile("Spawned by:?\\s*(\\w{1,16})");
+	/** A boss more than this far above you is someone else's on a higher platform (unless it's tagged as yours). */
+	private static final double MAX_ABOVE = 4.0;
 	public static final Pattern FANATIC = Pattern.compile("Voidling (Fanatic|Extremist)", Pattern.CASE_INSENSITIVE);
 	// shortcut: mini boss names from the wiki (Devotee T2+, Radical T3+, Voidcrazed Maniac T4); add missing ones here
 	public static final Pattern MINI = Pattern.compile("Voidling (Devotee|Radical)|Voidcrazed Maniac", Pattern.CASE_INSENSITIVE);
@@ -118,6 +122,7 @@ public final class VoidgloomTracker {
 	public static void reset() {
 		if (boss != null && debug) BlixuAddons.LOGGER.info("Voidgloom: boss gone");
 		bodyId = -1;
+		lockedByOwner = false;
 		boss = null;
 		laser = null;
 		beacons.clear();
@@ -170,7 +175,7 @@ public final class VoidgloomTracker {
 	}
 
 	private static String label(Entity e) {
-		return e.hasCustomName() ? Sidebar.strip(e.getCustomName().getString()) : "";
+		return com.blixu.blixuaddons.client.feature.NameCache.custom(e);
 	}
 
 	private static int timerOf(Entity body, List<ArmorStand> stands) {
@@ -181,6 +186,67 @@ public final class VoidgloomTracker {
 			if (m.matches()) best = Math.max(best, Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2)));
 		}
 		return best;
+	}
+
+	private static boolean lockedByOwner;
+
+	/** The tier your quest names in the sidebar ("Voidgloom Seraph IV"), or "" if it doesn't say. */
+	static String sidebarTier() {
+		Matcher m = TIER.matcher(Sidebar.text());
+		return m.find() ? m.group(1) : "";
+	}
+
+	/**
+	 * How likely this enderman is your boss; below -1e8 = not a candidate.
+	 * Hard rules: it must carry a Voidgloom tag; "Spawned by" someone else, a different tier than your
+	 * quest, or sitting more than MAX_ABOVE blocks above you (another player's platform) rule it out.
+	 * Then: "Spawned by: you" wins outright, a fresher boss timer (it just spawned with your quest) and
+	 * the sound/particle burst at its feet right when the quest flipped count for it, distance and
+	 * height difference count against it.
+	 */
+	private static double score(Minecraft mc, EnderMan m, List<ArmorStand> stands, String sideTier, long now) {
+		String me = mc.player.getName().getString();
+		String owner = null, tier = "";
+		boolean tagged = false, namesMe = false;
+		String meLower = me.toLowerCase(java.util.Locale.ROOT);
+		for (ArmorStand s : stands) {
+			if (!isTagOf(m, s)) continue;
+			String l = label(s);
+			Tag p = parseTag(l);
+			if (p != null) { tagged = true; if (!p.tier().isEmpty()) tier = p.tier(); }
+			Matcher o = OWNER.matcher(l);
+			// Hypixel shows who spawned the boss in its name tags again ("Spawned by: <name>"); also accept your
+			// name anywhere in the tag stack in case the wording changes
+			if (o.find()) owner = o.group(1);
+			if (namesTag(l.toLowerCase(java.util.Locale.ROOT), meLower)) namesMe = true;
+		}
+		if (!tagged) return -1e9;
+		boolean mine = (owner != null && owner.equalsIgnoreCase(me)) || (owner == null && namesMe);
+		if (owner != null && !owner.equalsIgnoreCase(me)) return -1e9; // someone else's boss
+		if (!sideTier.isEmpty() && !tier.isEmpty() && !tier.equals(sideTier)) return -1e9;
+		double dy = m.getY() - mc.player.getY();
+		if (!mine && dy > MAX_ABOVE) return -1e9;
+		int timer = timerOf(m, stands);
+		int burst = Math.min(10, SlayerSignals.near(m, questSince - 1500, questSince + 2500));
+		return (mine ? 10000 : 0) + Math.max(0, timer) * 10 + burst * 30
+			- Math.sqrt(m.distanceToSqr(mc.player)) - Math.max(0, Math.abs(dy) - 2) * 15;
+	}
+
+	/** The tag line names this player: their name as a whole word (so "Blixer" doesn't match "Blixer_Mixer"). */
+	static boolean namesTag(String lineLower, String nameLower) {
+		int i = lineLower.indexOf(nameLower);
+		while (i >= 0) {
+			int end = i + nameLower.length();
+			boolean before = i == 0 || !isNameChar(lineLower.charAt(i - 1));
+			boolean after = end >= lineLower.length() || !isNameChar(lineLower.charAt(end));
+			if (before && after) return true;
+			i = lineLower.indexOf(nameLower, i + 1);
+		}
+		return false;
+	}
+
+	private static boolean isNameChar(char c) {
+		return Character.isLetterOrDigit(c) || c == '_';
 	}
 
 	/** Next hits shield below the current health: {health it goes up at, damage left} or null. */
@@ -230,30 +296,28 @@ public final class VoidgloomTracker {
 			else if (e instanceof EnderMan m) endermen.add(m);
 		}
 
-		// Lock: when "Slay the boss!" shows yours has just spawned, so take the Voidgloom with the most time
-		// left (nearest wins ties); for a few seconds a fresher one that loads late can still take over.
-		// shortcut: someone else spawning theirs the same second can fool it.
+		// Lock: score every tagged Voidgloom nearby (see score()). "Spawned by: you" settles it for good;
+		// otherwise for a few seconds after the quest flips a better match that loads late can take over.
 		Entity body = body();
-		if (body == null || now - questSince < 5000) {
+		if ((body == null || (now - questSince < 5000 && !lockedByOwner)) && SlayerSignals.mayBeInEnd()) {
+			String sideTier = sidebarTier();
 			EnderMan best = null;
-			int bestT = -2;
-			double bestD = Double.MAX_VALUE;
+			double bestScore = -1e9, current = -1e9;
 			for (EnderMan m : endermen) {
-				boolean tagged = false;
-				for (ArmorStand s : stands) if (isTagOf(m, s) && parseTag(label(s)) != null) { tagged = true; break; }
-				if (!tagged) continue;
-				int t = timerOf(m, stands);
-				double d = m.distanceToSqr(mc.player);
-				if (t > bestT || (t == bestT && d < bestD)) { best = m; bestT = t; bestD = d; }
+				double sc = score(mc, m, stands, sideTier, now);
+				if (m.getId() == bodyId) current = sc;
+				if (sc > bestScore) { best = m; bestScore = sc; }
 			}
-			if (body == null || (best != null && best.getId() != bodyId && bestT > timerOf(body, stands) + 2)) {
+			if (best != null && bestScore > -1e8 && (body == null || (best.getId() != bodyId && bestScore > current + 25))) {
 				if (bodyId >= 0) reset();
-				if (best == null) return;
 				body = best;
 				bodyId = best.getId();
-				if (debug) BlixuAddons.LOGGER.info("Voidgloom: locked onto enderman {} (timer {}s)", bodyId, bestT);
+				lockedByOwner = bestScore >= 10000;
+				if (debug) BlixuAddons.LOGGER.info("Voidgloom: locked onto enderman {} (score {}, owner match {})", bodyId, Math.round(bestScore), lockedByOwner);
 			}
+			if (body == null) return;
 		}
+		if (body == null) return;
 		if (boss == null) for (ArmorStand s : stands) standSeen.put(s.getId(), Double.NEGATIVE_INFINITY);
 
 		// re-read every nametag line above the boss; health and hits can sit on different stands
@@ -464,6 +528,12 @@ public final class VoidgloomTracker {
 		if (c == null || !c.tier().equals("I") || c.hp() != 1234 || c.maxHp() != null) throw new IllegalStateException("Voidgloom parse C");
 		if (d == null || d.hits() != 1) throw new IllegalStateException("Voidgloom parse D");
 		if (parseTag("Spawned by: Steve") != null) throw new IllegalStateException("Voidgloom parse E");
+		if (!namesTag("spawned by: blixermixer", "blixermixer") || namesTag("spawned by: blixermixer2", "blixermixer")
+			|| namesTag("blixermixer_alt", "blixermixer")) throw new IllegalStateException("Voidgloom name match");
+		Matcher own = OWNER.matcher("Spawned by: Blixer_Mixer");
+		if (!own.find() || !own.group(1).equals("Blixer_Mixer")) throw new IllegalStateException("Voidgloom owner parse");
+		Matcher qt = TIER.matcher("Slayer Quest | Voidgloom Seraph III | Slay the boss!");
+		if (!qt.find() || !qt.group(1).equals("III")) throw new IllegalStateException("Voidgloom quest tier parse");
 		if (!fmt(12.3e6).equals("12.3M") || !fmt(210e6).equals("210M") || !fmt(450e3).equals("450k")) throw new IllegalStateException("Voidgloom fmt");
 		Boss x = new Boss();
 		x.hp = 141e6;

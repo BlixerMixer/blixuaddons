@@ -1,6 +1,13 @@
 {
   "targets": {
-    "swap": {}
+    "small_a": {
+      "width": 960,
+      "height": 540
+    },
+    "small_b": {
+      "width": 960,
+      "height": 540
+    }
   },
   "passes": [
     {
@@ -13,7 +20,7 @@
           "bilinear": true
         }
       ],
-      "output": "swap",
+      "output": "small_a",
       "uniforms": {
         "HudBlurConfig": [
           {
@@ -35,11 +42,11 @@
       "inputs": [
         {
           "sampler_name": "In",
-          "target": "swap",
+          "target": "small_a",
           "bilinear": true
         }
       ],
-      "output": "minecraft:main",
+      "output": "small_b",
       "uniforms": {
         "HudBlurConfig": [
           {
@@ -50,6 +57,32 @@
               1,
               6,
               0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "blixuaddons:core/screenquad",
+      "fragment_shader": "blixuaddons:post/copy",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "small_b",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "BlitConfig": [
+          {
+            "name": "ColorModulate",
+            "type": "vec4",
+            "value": [
+              1,
+              1,
+              1,
+              1
             ]
           }
         ]

@@ -24,6 +24,8 @@ public class EnumSetting<E extends Enum<E>> extends Setting<E> {
 	public String label() { return label.apply(value); }
 	public int index() { return value.ordinal(); }
 	public int count() { return options.length; }
+	public String labelAt(int i) { return label.apply(options[i]); }
+	public void select(int i) { set(options[i]); }
 
 	@Override public JsonElement toJson() { return new JsonPrimitive(value.name()); }
 

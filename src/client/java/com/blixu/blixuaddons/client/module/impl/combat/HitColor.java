@@ -121,6 +121,11 @@ public class HitColor extends Module {
 	}
 
 	@Override
+	public float previewHeight() {
+		return 80; // a small figure: a shorter window, less dead space
+	}
+
+	@Override
 	public void drawPreview(net.minecraft.client.gui.GuiGraphicsExtractor g, float x, float y, float w, float h, float time) {
 		float cycle = duration.getF() + 0.6f;
 		float age = time % cycle;

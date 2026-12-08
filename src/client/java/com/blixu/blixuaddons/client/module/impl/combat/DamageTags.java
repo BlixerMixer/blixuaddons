@@ -335,10 +335,15 @@ public class DamageTags extends Module {
 	}
 
 	@Override
+	public float previewHeight() {
+		return 80; // a small figure: a shorter window, less dead space
+	}
+
+	@Override
 	public void drawPreview(GuiGraphicsExtractor g, float x, float y, float w, float h, float time) {
 		float dt = Math.max(0, Math.min(0.1f, time - lastPreviewTime));
 		lastPreviewTime = time;
-		float cx = x + w / 2, cy = y + h * 0.68f;
+		float cx = x + w / 2, cy = y + h * 0.74f;
 		com.blixu.blixuaddons.client.module.impl.combat.HitColor.figure(g, cx, cy, 1.4f, 0xFF5C6378);
 		if (time - lastPreviewSpawn > 0.7f || time < lastPreviewSpawn) {
 			lastPreviewSpawn = time;
@@ -372,7 +377,7 @@ public class DamageTags extends Module {
 			String text = format(t.value);
 			if (t.value > 0) text = "+" + text;
 			else if (style.get() == Style.CRIT) text = text + "!";
-			drawTag(g, text, cx + t.jitterX, cy - 32 - up, scale, t.color, alphaAt(p), uiFont);
+			drawTag(g, text, cx + t.jitterX, cy - 26 - up * 0.7f, scale, t.color, alphaAt(p), uiFont);
 		}
 	}
 

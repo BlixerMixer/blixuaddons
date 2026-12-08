@@ -28,9 +28,33 @@ public class HudEditScreen extends Screen {
 	private float grabX, grabY;
 	private boolean snapX, snapY;
 
+	private final java.util.Map<HudElement, Module> owner = new java.util.HashMap<>();
+	/** Opened with /blixu hud: Done goes back to the game instead of the menu. */
+	private final boolean fromCommand;
+
 	public HudEditScreen() {
+		this(false);
+	}
+
+	public HudEditScreen(boolean fromCommand) {
 		super(Component.literal("HUD Editor"));
-		for (Module m : ModuleManager.all()) elements.addAll(m.hudElements());
+		this.fromCommand = fromCommand;
+		for (Module m : ModuleManager.all()) {
+			for (HudElement e : m.hudElements()) {
+				elements.add(e);
+				owner.put(e, m);
+			}
+		}
+	}
+
+	/** {x, y, size} of the settings gear beside the element's name tag, or null when its module has no settings. */
+	private float @Nullable [] gear(HudElement e) {
+		Module m = owner.get(e);
+		if (m == null || m.settings().isEmpty()) return null;
+		float[] b = e.box(width, height);
+		float lw = Ui.width(e.name(), UiFont.SMALL) + 8;
+		float ly = b[1] - 13 < 0 ? b[1] + b[3] + 3 : b[1] - 13;
+		return new float[] {b[0] - 2 + lw + 2, ly, 10};
 	}
 
 	@Override
@@ -62,9 +86,15 @@ public class HudEditScreen extends Screen {
 			float ly = b[1] - 13 < 0 ? b[1] + b[3] + 3 : b[1] - 13;
 			Ui.rect(g, b[0] - 2, ly, lw, 10, 3, hot ? Theme.ACCENT : 0xC0101218);
 			Ui.text(g, e.name(), b[0] + 2, ly + 1.5f, Theme.TEXT, UiFont.SMALL);
+			float[] gr = gear(e);
+			if (gr != null) {
+				boolean overGear = Ui.hovered(mouseX, mouseY, gr[0], gr[1], gr[2], gr[2]);
+				Ui.rect(g, gr[0], gr[1], gr[2], gr[2], 3, overGear ? Theme.ACCENT : 0xC0101218);
+				Ui.icon(g, "gear", gr[0] + 1.5f, gr[1] + 1.5f, 7, overGear || hot ? 0xFFFFFFFF : Theme.TEXT_SECONDARY);
+			}
 		}
 		// hint bar + Done
-		String hint = "HUD Editor  ·  drag to move  ·  scroll to resize  ·  Esc to save";
+		String hint = HINT;
 		float hw = Ui.width(hint, UiFont.BODY) + 80, hx = (width - hw) / 2f;
 		Ui.shadow(g, hx, 7, hw, 20, 6, 10, 0x90000000);
 		Ui.rect(g, hx, 6, hw, 20, 6, 0xF0101218);
@@ -89,8 +119,10 @@ public class HudEditScreen extends Screen {
 		return null;
 	}
 
+	private static final String HINT = "HUD Editor  ·  drag to move  ·  scroll to resize  ·  gear for settings  ·  Esc to save";
+
 	private boolean overDone(double mx, double my) {
-		String hint = "HUD Editor  ·  drag to move  ·  scroll to resize  ·  Esc to save";
+		String hint = HINT;
 		float hw = Ui.width(hint, UiFont.BODY) + 80, hx = (width - hw) / 2f;
 		return Ui.hovered(mx, my, hx + hw - 52, 9, 46, 14);
 	}
@@ -100,6 +132,13 @@ public class HudEditScreen extends Screen {
 		if (overDone(event.x(), event.y())) {
 			onClose();
 			return true;
+		}
+		for (HudElement ge : elements) {
+			float[] gr = ge.shown() ? gear(ge) : null;
+			if (gr != null && Ui.hovered(event.x(), event.y(), gr[0], gr[1], gr[2], gr[2])) {
+				minecraft.gui.setScreen(new ClickGuiScreen(owner.get(ge), this));
+				return true;
+			}
 		}
 		HudElement e = at(event.x(), event.y());
 		if (e != null) {
@@ -155,6 +194,6 @@ public class HudEditScreen extends Screen {
 	public void onClose() {
 		ConfigManager.save();
 		ConfigManager.flush();
-		minecraft.gui.setScreen(new ClickGuiScreen());
+		minecraft.gui.setScreen(fromCommand ? null : new ClickGuiScreen());
 	}
 }

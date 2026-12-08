@@ -122,12 +122,37 @@ public class BlockOverlay extends Module {
 
 	@Override
 	public Preview preview() {
-		return Preview.SCENE;
+		return Preview.POV;
+	}
+
+	// you stand on the grass a few blocks back, aiming at the front of a crafting table on it
+	@Override
+	public net.minecraft.world.phys.Vec3 povEye() {
+		return new net.minecraft.world.phys.Vec3(0.9, 1.05, 3.1);
+	}
+
+	@Override
+	public net.minecraft.world.phys.Vec3 povTarget() {
+		return new net.minecraft.world.phys.Vec3(0, 0.05, 0.5);
+	}
+
+	@Override
+	public void previewBlocks(java.util.List<PreviewBlock> out) {
+		var grass = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GRASS_BLOCK);
+		for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) out.add(new PreviewBlock(x, -1, z, grass));
+		out.add(new PreviewBlock(0, 0, 0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CRAFTING_TABLE)));
+	}
+
+	@Override
+	public void drawPreview(net.minecraft.client.gui.GuiGraphicsExtractor g, float x, float y, float w, float h, float time) {
+		// your crosshair, on the face you're aiming at
+		float cx = x + w / 2f, cy = y + h / 2f;
+		com.blixu.blixuaddons.client.render.Ui.rect(g, cx - 4, cy - 0.5f, 8, 1, 0, 0xE0FFFFFF);
+		com.blixu.blixuaddons.client.render.Ui.rect(g, cx - 0.5f, cy - 4, 1, 8, 0, 0xE0FFFFFF);
 	}
 
 	@Override
 	public void renderPreview(WorldCtx ctx, float time) {
-		for (int i = -1; i <= 1; i++) ctx.boxFill(ctx.fill, i - 0.5, -0.5, -0.5, i + 0.5, 0.5, 0.5, 0xFF5E6E52, 0xFF7A9A62);
 		float pulse = 0.55f + 0.45f * Mth.sin(time * speed.getF() * 5f);
 		double e = 0.003;
 		if (style.get() != Style.VANILLA) {
@@ -135,7 +160,7 @@ public class BlockOverlay extends Module {
 		} else {
 			ctx.boxLines(-0.5 - e, -0.5 - e, -0.5 - e, 0.5 + e, 0.5 + e, 0.5 + e, 0xFF000000, 0xFF000000, 2f);
 		}
-		if (faceHighlight.get()) ctx.boxFill(ctx.fill, -0.5, 0.505, -0.5, 0.5, 0.505, 0.5, Colors.withAlpha(fillColor.argb(), Math.max(0.12f, fillOpacity.getF())), Colors.withAlpha(fillColor.argb(), Math.max(0.12f, fillOpacity.getF())));
+		if (faceHighlight.get()) ctx.boxFill(ctx.fill, -0.5, -0.5, 0.505, 0.5, 0.5, 0.505, Colors.withAlpha(fillColor.argb(), Math.max(0.12f, fillOpacity.getF())), Colors.withAlpha(fillColor.argb(), Math.max(0.12f, fillOpacity.getF())));
 	}
 
 	/** Fills just the face you are aiming at, nudged out so it doesn't z-fight. */

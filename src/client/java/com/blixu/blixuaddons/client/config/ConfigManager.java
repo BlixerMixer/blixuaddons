@@ -164,6 +164,34 @@ public final class ConfigManager {
 		return names;
 	}
 
+	/** The whole setup (every module's settings) as JSON text, for sharing. */
+	public static String exportString() {
+		return GSON.toJson(snapshot());
+	}
+
+	/** Only the modules {@code which} accepts (importing it leaves every other module as it is). */
+	public static String exportString(java.util.function.Predicate<Module> which) {
+		JsonObject root = snapshot(), modules = root.getAsJsonObject("modules"), kept = new JsonObject();
+		for (Module m : ModuleManager.all()) if (which.test(m) && modules.has(m.id())) kept.add(m.id(), modules.get(m.id()));
+		root.add("modules", kept);
+		return GSON.toJson(root);
+	}
+
+	/** Applies a setup from {@link #exportString()}; false (and nothing changed) when the text isn't one. */
+	public static boolean importString(String text) {
+		JsonObject root;
+		try {
+			JsonElement e = JsonParser.parseString(text.trim());
+			if (!e.isJsonObject() || !e.getAsJsonObject().has("modules") || !e.getAsJsonObject().get("modules").isJsonObject()) return false;
+			root = e.getAsJsonObject();
+		} catch (RuntimeException e) {
+			return false;
+		}
+		apply(root);
+		save();
+		return true;
+	}
+
 	/** Saves one module's settings under a preset name (per-module presets, e.g. hand poses). */
 	public static void saveModulePreset(Module module, String name) {
 		JsonObject settings = new JsonObject();

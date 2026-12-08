@@ -29,8 +29,10 @@ import java.util.regex.Pattern;
 
 /**
  * SkyBlock item looks from the NEU repo (NotEnoughUpdates-REPO items/ID.json): the base item, the skull
- * texture for head items and the enchant glint. Fetched once per id, in the background, only when a
- * rare drop needs it; the ItemStack is built on the render thread from the cached data.
+ * texture for head items and the enchant glint. Read from the local copy (NeuRepo) when there is one,
+ * else fetched once per id in the background. Every slayer rare drop is preloaded at launch, skins
+ * included, so the drop animation shows the real model from its first frame; the ItemStack is built on
+ * the render thread from the cached data.
  */
 public final class NeuItems {
 	private NeuItems() {}
@@ -66,21 +68,72 @@ public final class NeuItems {
 		return id.replace(';', '-').replace(':', '-');
 	}
 
+	/** Ids to keep loaded (every slayer rare drop), and when their skins were last touched. */
+	private static final java.util.Set<String> PRELOAD = ConcurrentHashMap.newKeySet();
+	private static long lastWarm, lastTry;
+
+	/** At launch: use the local repo (downloading/updating it in the background), then load every drop's look. */
+	public static void preloadAtLaunch(java.util.Collection<String> skyblockIds) {
+		for (String id : skyblockIds) PRELOAD.add(repoId(id));
+		NeuRepo.updateAsync(() -> {
+			for (String id : PRELOAD) {
+				PENDING.remove(id); // a network lookup that failed before the repo was ready may retry
+				fetch(id);
+			}
+		});
+	}
+
+	/**
+	 * Client tick: builds the preloaded stacks and asks the skin cache for their head skins, so the
+	 * textures are downloaded before anything drops. Re-touched every 4 minutes because the game's
+	 * render cache forgets a skin 5 minutes after its last use.
+	 */
+	public static void warmTick(net.minecraft.client.Minecraft mc) {
+		long now = System.currentTimeMillis();
+		if (now - lastTry < 1000) return; // at most once a second (an id the repo lacks never completes)
+		lastTry = now;
+		if (now - lastWarm < 4 * 60_000 && STACKS.keySet().containsAll(PRELOAD)) return;
+		boolean all = true;
+		for (String id : PRELOAD) {
+			ItemStack s = stack(id);
+			if (s == null) { all = false; continue; }
+			var profile = s.get(DataComponents.PROFILE);
+			if (profile != null) mc.playerSkinRenderCache().lookup(profile);
+		}
+		if (all) lastWarm = now;
+	}
+
+	/** True when the stack can be drawn as it really looks: not a head, or a head whose skin is loaded. */
+	public static boolean skinReady(ItemStack s) {
+		var profile = s.get(DataComponents.PROFILE);
+		if (profile == null) return true;
+		var f = net.minecraft.client.Minecraft.getInstance().playerSkinRenderCache().lookup(profile);
+		return f.isDone() && !f.isCompletedExceptionally() && f.getNow(java.util.Optional.empty()).isPresent();
+	}
+
 	private static void fetch(String id) {
 		if (PENDING.putIfAbsent(id, true) != null) return;
 		Thread t = new Thread(() -> {
 			try {
-				HttpRequest req = HttpRequest.newBuilder(URI.create(REPO + id + ".json")).timeout(Duration.ofSeconds(15))
-					.header("User-Agent", "blixuAddons").GET().build();
-				HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-				if (res.statusCode() != 200) return;
-				JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
+				String body = NeuRepo.read(id);
+				if (body == null) {
+					HttpRequest req = HttpRequest.newBuilder(URI.create(REPO + id + ".json")).timeout(Duration.ofSeconds(15))
+						.header("User-Agent", "blixuAddons").GET().build();
+					HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+					if (res.statusCode() != 200) {
+						if (!NeuRepo.ready()) PENDING.remove(id); // try the local copy once it's there
+						return;
+					}
+					body = res.body();
+				}
+				JsonObject o = JsonParser.parseString(body).getAsJsonObject();
 				String nbt = o.has("nbttag") ? o.get("nbttag").getAsString() : "";
 				Matcher tex = TEXTURE.matcher(nbt), uid = SKULL_ID.matcher(nbt);
 				LOOKS.put(id, new Look(o.has("itemid") ? o.get("itemid").getAsString() : "minecraft:paper",
 					tex.find() ? tex.group(1) : null, uid.find() ? uid.group(1) : null, nbt.contains("ench:")));
 			} catch (Exception e) {
 				BlixuAddons.LOGGER.warn("NEU repo lookup for {} failed: {}", id, e.toString());
+				if (!NeuRepo.ready()) PENDING.remove(id);
 			}
 		}, "blixuaddons-neu");
 		t.setDaemon(true);

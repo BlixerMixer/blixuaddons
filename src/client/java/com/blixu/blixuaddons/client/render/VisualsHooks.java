@@ -43,11 +43,22 @@ public final class VisualsHooks {
 			ParticleBudget.camX = cam.pos.x;
 			ParticleBudget.camY = cam.pos.y;
 			ParticleBudget.camZ = cam.pos.z;
+			LaserWallRenderer.clear();
+			FurRenderer.clear();
 			ModuleManager.forEnabled(m -> m.onWorldRender(CTX));
+			{
+				var pl = mc.player;
+				float ppt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+				com.blixu.blixuaddons.client.feature.CosmeticParts.endFrame(
+					net.minecraft.util.Mth.lerp(ppt, pl.xo, pl.getX()), net.minecraft.util.Mth.lerp(ppt, pl.yo, pl.getY()), net.minecraft.util.Mth.lerp(ppt, pl.zo, pl.getZ()));
+			}
 			var out = context.submitNodeCollector();
 			var pose = context.poseStack();
 			var cosmic = ModuleManager.active(com.blixu.blixuaddons.client.module.impl.world.CosmicSky.class);
 			if (cosmic != null) cosmic.submit(out.order(-100), pose, cam.depthFar);
+			LaserWallRenderer.addDevWall(CTX);
+			LaserWallRenderer.submit(out, pose);
+			FurRenderer.submit(out, pose);
 			CTX.fill.submitSplit(out, pose, WorldPipelines.SOLID, WorldPipelines.fill());
 			CTX.glow.submit(out, pose, WorldPipelines.GLOW);
 			CTX.lines.submit(out, pose, WorldPipelines.lines());

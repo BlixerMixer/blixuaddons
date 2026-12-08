@@ -17,7 +17,7 @@ import java.util.Deque;
 
 /**
  * blixuAddons drawing toolkit. Everything here goes through our own GLSL shader
- * (rounded shapes) or Inter TrueType fonts, so it doesn't look like vanilla Minecraft.
+ * (rounded shapes) or Rubik TrueType fonts, so it doesn't look like vanilla Minecraft.
  *
  * Coordinates are GUI units (the same ones Screens use). Colours are 0xAARRGGBB.
  */

@@ -125,7 +125,8 @@ public class RareDropAlert extends Module {
 		itemId = d != null ? d.id() : name.toUpperCase(Locale.ROOT).replace("'", "").replace(' ', '_');
 		fromInventory = false;
 		PriceService.prefetch(itemId);
-		com.blixu.blixuaddons.client.feature.slayer.NeuItems.stack(itemId); // start loading its real look
+		ItemStack preloaded = com.blixu.blixuaddons.client.feature.slayer.NeuItems.stack(itemId); // preloaded at launch
+		if (preloaded != null) stack = preloaded;
 		if (sound.get()) {
 			Minecraft mc = Minecraft.getInstance();
 			mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
@@ -140,6 +141,7 @@ public class RareDropAlert extends Module {
 		String want = shown.name.toLowerCase(Locale.ROOT);
 		for (ItemStack s : mc.player.getInventory().getNonEquipmentItems()) {
 			if (s.isEmpty() || !Sidebar.strip(s.getHoverName().getString()).toLowerCase(Locale.ROOT).contains(want)) continue;
+			if (!com.blixu.blixuaddons.client.feature.slayer.NeuItems.skinReady(s)) return; // keep the loaded look until its skin is in
 			stack = s.copy();
 			fromInventory = true;
 			var data = s.get(DataComponents.CUSTOM_DATA);

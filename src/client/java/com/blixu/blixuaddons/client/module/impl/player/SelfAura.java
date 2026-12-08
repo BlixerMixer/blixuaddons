@@ -45,7 +45,11 @@ public class SelfAura extends Module {
 	@Override
 	public void drawPreview(net.minecraft.client.gui.GuiGraphicsExtractor g, float x, float y, float w, float h, float time) {
 		float cx = x + w / 2, bottom = y + h - 16;
-		com.blixu.blixuaddons.client.render.GlowPreview.paint(g, glowLook, outlineColor.argb(), time,
+		var self = Minecraft.getInstance().player;
+		// you, with your aura drawn by the same glow chain as in game; the drawn figure outside a world
+		if (self != null) com.blixu.blixuaddons.client.render.MobModelPreview.drawEntity(g, self,
+			GlowStyle.encode(outlineColor.argb(), 1f, GlowStyle.SELF), glowLook.radius != null ? glowLook.radius.getF() : 1f, time, x + 2, y + 2, w - 4, h - 4);
+		else com.blixu.blixuaddons.client.render.GlowPreview.paint(g, glowLook, outlineColor.argb(), time,
 			com.blixu.blixuaddons.client.render.GlowPreview.mob(cx, bottom, 1.65f), 0xFF8A6A50);
 		com.blixu.blixuaddons.client.render.Ui.text(g, glowLook.fillDesign.get().label, x + 6, y + h - 11, 0xFF9097AB, com.blixu.blixuaddons.client.render.UiFont.SMALL);
 	}

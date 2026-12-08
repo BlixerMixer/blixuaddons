@@ -27,7 +27,7 @@ public class BlixuAddonsClient implements ClientModInitializer {
 	}
 	private static KeyMapping toggleEndermanGlow;
 	private static int saveTicks;
-	private static boolean openMenuNextTick;
+	private static boolean openMenuNextTick, openHudNextTick;
 
 	/** Tab completion for /blixutestraredrop: every drop in the table, matched on what's typed so far. */
 	private static final com.mojang.brigadier.suggestion.SuggestionProvider<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> DROP_NAMES =
@@ -50,12 +50,17 @@ public class BlixuAddonsClient implements ClientModInitializer {
 			com.blixu.blixuaddons.client.feature.perf.OcclusionCuller.selfCheck();
 			com.blixu.blixuaddons.client.module.impl.combat.DamageTags.selfCheck();
 			com.blixu.blixuaddons.client.feature.KnifeInspects.selfCheck();
+			com.blixu.blixuaddons.client.module.impl.hud.ProfitTracker.selfCheck();
+			com.blixu.blixuaddons.client.feature.slayer.SvenTracker.selfCheck();
+			com.blixu.blixuaddons.client.feature.profit.DropLists.selfCheck();
+			com.blixu.blixuaddons.client.render.MobModelPreview.selfCheck();
 		} catch (IllegalStateException e) {
 			com.blixu.blixuaddons.BlixuAddons.LOGGER.error("blixuAddons self-check failed (the game keeps running)", e);
 		}
 		VisualsHooks.init();
 		net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new com.blixu.blixuaddons.client.gui.preview.PreviewRenderer());
 		net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new com.blixu.blixuaddons.client.gui.preview.ItemSpinRenderer());
+		net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new com.blixu.blixuaddons.client.gui.preview.GlowModelRenderer());
 
 		openMenu = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 			"key.blixuaddons.open_menu",
@@ -73,6 +78,7 @@ public class BlixuAddonsClient implements ClientModInitializer {
 		// rare slayer drops are announced in chat
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (!overlay) ModuleManager.get(com.blixu.blixuaddons.client.module.impl.slayer.RareDropAlert.class).onChat(message.getString());
+			if (!overlay) ModuleManager.get(com.blixu.blixuaddons.client.module.impl.hud.ProfitTracker.class).onChat(message);
 		});
 
 		// /blixu opens the menu (next tick: the chat screen closes itself after a command)
@@ -80,7 +86,10 @@ public class BlixuAddonsClient implements ClientModInitializer {
 			dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("blixu").executes(ctx -> {
 				openMenuNextTick = true;
 				return 1;
-			}));
+			}).then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("hud").executes(ctx -> {
+				openHudNextTick = true;
+				return 1;
+			})));
 			// /blixutestraredrop [item name]: play the rare drop animation (random drop from the table without a name)
 			var rare = ModuleManager.get(com.blixu.blixuaddons.client.module.impl.slayer.RareDropAlert.class);
 			// /blixutestraredrop [screen|hud] [item]: screen / hud force that look for the test
@@ -111,10 +120,19 @@ public class BlixuAddonsClient implements ClientModInitializer {
 			dispatcher.register(testCmd);
 		});
 
+		// Rare drop looks: local NEU repo (config/blixuaddons/neurepo) + every slayer drop preloaded at launch
+		com.blixu.blixuaddons.client.feature.slayer.NeuItems.preloadAtLaunch(
+			com.blixu.blixuaddons.client.feature.slayer.SlayerDrops.DROPS.stream().map(com.blixu.blixuaddons.client.feature.slayer.SlayerDrops.Drop::id).toList());
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (client.level != null) com.blixu.blixuaddons.client.feature.slayer.NeuItems.warmTick(client);
 			if (openMenuNextTick) {
 				openMenuNextTick = false;
 				client.gui.setScreen(new ClickGuiScreen());
+			}
+			if (openHudNextTick) {
+				openHudNextTick = false;
+				client.gui.setScreen(new com.blixu.blixuaddons.client.gui.HudEditScreen(true));
 			}
 			while (openMenu.consumeClick()) {
 				if (client.gui.screen() == null) {

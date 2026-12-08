@@ -272,19 +272,19 @@ public class BlockEsp extends Module {
 			com.blixu.blixuaddons.client.render.Ui.textCentered(g, "No block matches your list", x + w / 2, y + h / 2 - 4, 0xFF9097AB, com.blixu.blixuaddons.client.render.UiFont.SMALL);
 			return;
 		}
-		float size = 26, gap = 10;
+		// real block models with the world's glow on them (same chain, colour and design as in game)
+		float size = Math.min(Math.min(52f, h - 40f), (w - 16f) / n - 8f), gap = 8;
 		float total = n * size + (n - 1) * gap;
-		float sx = x + (w - total) / 2, sy = y + h / 2 - size / 2;
-		float[][] parts = new float[n][];
-		for (int i = 0; i < n; i++) parts[i] = new float[] {sx + i * (size + gap), sy, size, size, 2};
-		com.blixu.blixuaddons.client.render.GlowPreview.paint(g, glowLook, color.argb(), time, parts, 0);
+		float sx = x + (w - total) / 2, sy = y + (h - size) / 2 - 4;
+		int outline = com.blixu.blixuaddons.client.feature.GlowStyle.encode(color.argb(), 1f, com.blixu.blixuaddons.client.feature.GlowStyle.ESP);
+		float aura = glowLook.radius != null ? glowLook.radius.getF() : 1f;
 		for (int i = 0; i < n; i++) {
-			g.pose().pushMatrix();
-			g.pose().translate(parts[i][0] + size / 2, parts[i][1] + size / 2);
-			g.pose().scale(1.4f, 1.4f);
-			g.item(new net.minecraft.world.item.ItemStack(previewBlocks.get(i).asItem()), -8, -8);
-			g.pose().popMatrix()
-;
+			float unit = size * 1.1f; // the item view draws a block at half a unit
+			float pad = Math.min(size * 1.15f, (h - 4) / 2f); // half the drawing box: room for the aura around the block
+			((com.blixu.blixuaddons.client.mixin.GuiGraphicsAccessor) g).blixuaddons$guiRenderState().addPicturesInPictureState(
+				com.blixu.blixuaddons.client.gui.preview.GlowModelState.of(null, new net.minecraft.world.item.ItemStack(previewBlocks.get(i).asItem()), outline,
+					time * 1.2f + i * 0.8f, 0.45f, sx + i * (size + gap) + size / 2 - pad, sy + size / 2 - pad, pad * 2, pad * 2, unit,
+					com.blixu.blixuaddons.client.feature.GlowStyle.AURA_BLOCKS * unit * aura, g.pose(), com.blixu.blixuaddons.client.render.Ui.currentScissor()));
 		}
 		com.blixu.blixuaddons.client.render.Ui.text(g, "Aura glow", x + 6, y + h - 11, 0xFF9097AB, com.blixu.blixuaddons.client.render.UiFont.SMALL);
 	}

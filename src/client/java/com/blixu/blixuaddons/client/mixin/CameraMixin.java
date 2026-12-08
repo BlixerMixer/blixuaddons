@@ -82,12 +82,12 @@ public abstract class CameraMixin {
 	private void blixuaddons$editorOrbit(float partialTicks, CallbackInfo ci) {
 		if (!com.blixu.blixuaddons.client.feature.PlayerEditorCamera.active()) return;
 		var p = net.minecraft.client.Minecraft.getInstance().player;
-		double x = Mth.lerp(partialTicks, p.xo, p.getX());
-		double y = Mth.lerp(partialTicks, p.yo, p.getY()) + p.getBbHeight() * 0.62;
-		double z = Mth.lerp(partialTicks, p.zo, p.getZ());
+		double x = Mth.lerp(partialTicks, p.xo, p.getX()) + com.blixu.blixuaddons.client.feature.PlayerEditorCamera.focusX();
+		double y = Mth.lerp(partialTicks, p.yo, p.getY()) + com.blixu.blixuaddons.client.feature.PlayerEditorCamera.focusY();
+		double z = Mth.lerp(partialTicks, p.zo, p.getZ()) + com.blixu.blixuaddons.client.feature.PlayerEditorCamera.focusZ();
 		setPosition(x, y, z);
-		setRotation(com.blixu.blixuaddons.client.feature.PlayerEditorCamera.yaw(), 12f);
-		move(-getMaxZoom(3.2f), 0f, 0f);
+		setRotation(com.blixu.blixuaddons.client.feature.PlayerEditorCamera.yaw(), com.blixu.blixuaddons.client.feature.PlayerEditorCamera.pitch());
+		move(-getMaxZoom(com.blixu.blixuaddons.client.feature.PlayerEditorCamera.distance()), 0f, 0f);
 	}
 
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))

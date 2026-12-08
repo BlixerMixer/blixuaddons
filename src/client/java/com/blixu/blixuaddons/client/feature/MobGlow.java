@@ -54,11 +54,11 @@ public final class MobGlow {
 		for (Entity e : mc.level.entitiesForRendering()) {
 			if (e.distanceToSqr(mc.player) > r2) continue;
 			if (e instanceof net.minecraft.world.entity.decoration.ArmorStand stand) {
-				if (stand.hasCustomName() && matches(stand.getCustomName().getString())) tags.add(stand);
+				if (stand.hasCustomName() && matchesLower(NameCache.customLower(stand))) tags.add(stand);
 				continue;
 			}
 			if (!(e instanceof net.minecraft.world.entity.LivingEntity) || e == mc.player) continue;
-			if (matches(e.getName().getString())) GLOWING.add(e.getId());
+			if (matchesLower(NameCache.nameLower(e))) GLOWING.add(e.getId());
 		}
 		// Each matching tag marks the closest mob just below it.
 		for (var tag : tags) {
@@ -76,6 +76,12 @@ public final class MobGlow {
 			}
 			if (best != null) GLOWING.add(best.getId());
 		}
+	}
+
+	/** {@code s} is already stripped and lower case (NameCache). */
+	private static boolean matchesLower(String s) {
+		for (int i = 0; i < NAMES.size(); i++) if (s.contains(NAMES.get(i))) return true;
+		return false;
 	}
 
 	private static boolean matches(String raw) {

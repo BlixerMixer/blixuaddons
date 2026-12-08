@@ -37,6 +37,8 @@ public final class PostFx {
 
 	private static final Identifier GRADE = BlixuAddons.id("color_grade");
 	private static final Identifier FXAA = BlixuAddons.id("fxaa");
+	/** AA and grading in one chain: AA's output feeds grading directly, saving two full-screen copies. */
+	private static final Identifier FXAA_GRADE = BlixuAddons.id("fxaa_grade"), FXAA_GRADE_BLOOM = BlixuAddons.id("fxaa_grade_bloom");
 	private static final Identifier HAND_GLOW = BlixuAddons.id("hand_glow");
 
 	/** Hand Aura: shader glow around the first-person hand/item, right after the hand pass. */
@@ -77,22 +79,19 @@ public final class PostFx {
 		worldRenderedThisFrame = false;
 		// Anti-aliasing first, so grading/bloom work on the smoothed image.
 		var aa = ModuleManager.active(com.blixu.blixuaddons.client.module.impl.world.AntiAliasing.class);
-		if (aa != null && !com.blixu.blixuaddons.client.module.impl.LowEndMode.skipAa()) {
-			PostChain fxaa = Minecraft.getInstance().getShaderManager().getPostChain(FXAA, LevelTargetBundle.MAIN_TARGETS);
-			if (fxaa != null) {
-				writeAll(fxaa, "FxaaConfig", aa.uniforms());
-				fxaa.process(main, pool);
-			}
-		}
+		boolean doAa = aa != null && !com.blixu.blixuaddons.client.module.impl.LowEndMode.skipAa();
 		ColorGrading grading = ModuleManager.active(ColorGrading.class);
 		Fullbright fb = ModuleManager.active(Fullbright.class);
 		boolean exposureOnly = grading == null && fb != null && fb.exposureEv() > 0.001f;
-		if (grading == null && !exposureOnly) return;
+		boolean doGrade = grading != null || exposureOnly;
 		boolean bloom = grading != null && grading.bloom.get();
-		PostChain chain = Minecraft.getInstance().getShaderManager().getPostChain(bloom ? GRADE_BLOOM : GRADE, LevelTargetBundle.MAIN_TARGETS);
+		var shaders = Minecraft.getInstance().getShaderManager();
+		Identifier id = doAa && doGrade ? (bloom ? FXAA_GRADE_BLOOM : FXAA_GRADE) : doAa ? FXAA : doGrade ? (bloom ? GRADE_BLOOM : GRADE) : null;
+		if (id == null) return;
+		PostChain chain = shaders.getPostChain(id, LevelTargetBundle.MAIN_TARGETS);
 		if (chain == null) return;
-		float[] u = grading != null ? grading.uniforms() : ColorGrading.exposureOnly(fb);
-		writeAll(chain, "GradeConfig", u);
+		if (doAa) writeAll(chain, "FxaaConfig", aa.uniforms());
+		if (doGrade) writeAll(chain, "GradeConfig", grading != null ? grading.uniforms() : ColorGrading.exposureOnly(fb));
 		chain.process(main, pool);
 	}
 
@@ -127,8 +126,10 @@ public final class PostFx {
 		float r = style.blurRadius.getF() * (float) Minecraft.getInstance().getWindow().getGuiScale() / 2f;
 		List<PostPass> passes = ((PostChainAccessor) chain).blixuaddons$passes();
 		if (passes.size() >= 2) {
+			// pass 1 reads the full-size screen (radius in its pixels) into a 960x540 buffer, pass 2 blurs that
+			// small buffer (radius scaled to it), then it is stretched back: far fewer pixels than blurring at full size
 			write(passes.get(0), "HudBlurConfig", new float[] {1, 0, r, 0});
-			write(passes.get(1), "HudBlurConfig", new float[] {0, 1, r, 0});
+			write(passes.get(1), "HudBlurConfig", new float[] {0, 1, r * 540f / main.height, 0});
 		}
 		chain.process(target, pool);
 		blurValid = true;

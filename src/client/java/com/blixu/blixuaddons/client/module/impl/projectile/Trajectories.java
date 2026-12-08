@@ -63,6 +63,7 @@ public class Trajectories extends Module {
 	public final BoolSetting landingMarker = add(new BoolSetting("landing_marker", "Landing marker", true));
 	public final BoolSetting alwaysDrawn = add(new BoolSetting("always_drawn", "Treat bows as fully drawn (Skyblock shortbows)", true));
 	public final BoolSetting entityHits = add(new BoolSetting("entity_hits", "Stop at entities in the path", true));
+	public final BoolSetting staticPath = add(new BoolSetting("static_path", "Static (ignore your own movement)", false));
 	public final BoolSetting fromHand = add(new BoolSetting("from_hand", "Start the line at your hand (not the crosshair)", true));
 	public final BoolSetting terminator = add(new BoolSetting("terminator", "Terminator: show all 3 arrows", true));
 	public final NumberSetting terminatorSpread = add(new NumberSetting("terminator_spread", "Terminator spread (degrees)", 5, 1, 15, 0.5).visibleWhen(terminator::get));
@@ -152,10 +153,13 @@ public class Trajectories extends Module {
 		vx = vx / len * l[0];
 		vy = vy / len * l[0];
 		vz = vz / len * l[0];
-		Vec3 move = p.getKnownMovement();
-		vx += move.x;
-		vz += move.z;
-		if (!p.onGround()) vy += move.y;
+		if (!staticPath.get()) {
+			// the game adds your own motion to the projectile; static mode shows the path as if you stood still
+			Vec3 move = p.getKnownMovement();
+			vx += move.x;
+			vz += move.z;
+			if (!p.onGround()) vy += move.y;
+		}
 
 		int steps = segments.getI();
 		double maxD2 = maxDistance.get() * maxDistance.get();

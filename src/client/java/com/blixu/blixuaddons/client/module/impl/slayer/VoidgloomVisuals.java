@@ -118,6 +118,15 @@ public class VoidgloomVisuals extends Module {
 	public final BoolSetting laserOverhead = add(new BoolSetting("laser_overhead", "Seconds left above its head", true));
 	public final BoolSetting laserShow = add(new BoolSetting("laser_show", "Spinning rings and start flash", true));
 	public final BoolSetting laserWalls = add(new BoolSetting("laser_walls", "Glowing laser walls", true));
+	/** Order = laser_wall.fsh style index (CLASSIC = the original line-drawn wall). */
+	public enum WallStyle {
+		CLASSIC("Classic"), VOID_RUNES("Void Runes"), NEBULA_RIFT("Nebula Rift"), CONSTELLATIONS("Constellation Runes"), FLAME("Flame");
+		public final String label;
+		WallStyle(String l) { label = l; }
+	}
+	public final EnumSetting<WallStyle> wallStyle = add(new EnumSetting<WallStyle>("wall_style", "Wall design", WallStyle.NEBULA_RIFT, s -> s.label).visibleWhen(laserWalls::get));
+	public final ColorSetting wallColor2 = add(new ColorSetting("wall_color2", "Wall second colour", 0xE879F9).visibleWhen(() -> laserWalls.get() && wallStyle.get() != WallStyle.CLASSIC));
+	public final NumberSetting wallOpacity = add(new NumberSetting("wall_opacity", "Wall opacity", 0.9, 0.2, 1, 0.05).visibleWhen(() -> laserWalls.get() && wallStyle.get() != WallStyle.CLASSIC));
 
 	// ---- Hazards
 	public final SectionSetting secHazards = add(new SectionSetting("sec_hazards", "Hazards", "Beacons and Nukekubi heads"));
@@ -386,6 +395,17 @@ public class VoidgloomVisuals extends Module {
 			}
 			found.range[0] = Math.min(found.range[0], gy);
 			found.range[1] = Math.max(found.range[1], gy);
+		}
+		if (wallStyle.get() != WallStyle.CLASSIC) {
+			// GLSL designs: one shaded quad per wall (render/LaserWallRenderer, shaders/core/laser_wall)
+			com.blixu.blixuaddons.client.render.LaserWallRenderer.look(wallStyle.get().ordinal(), Colors.withAlpha(c, wallOpacity.getF() * (0.9f + 0.1f * breathe)),
+				wallColor2.argb(), com.blixu.blixuaddons.client.module.impl.LowEndMode.lightGlow());
+			for (Wall w : walls) {
+				float lo = (float) w.range[0] - 0.35f, h = (float) (w.range[1] - w.range[0]) + 0.7f, L = (float) w.len;
+				com.blixu.blixuaddons.client.render.LaserWallRenderer.add(ctx.rx(w.x), (float) (lo - ctx.cam.y), ctx.rz(w.z),
+					(float) w.hx, (float) w.slope, (float) w.hz, L, h);
+			}
+			return;
 		}
 		for (Wall w : walls) {
 			float lo = (float) w.range[0] - 0.35f, h = (float) (w.range[1] - w.range[0]) + 0.7f, L = (float) w.len;

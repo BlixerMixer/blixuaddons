@@ -40,8 +40,12 @@ public class MobHighlight extends Module {
 			com.blixu.blixuaddons.client.render.Ui.rect(g, cx - tw / 2, y + 14, tw, 10, 2, 0x80000000);
 			com.blixu.blixuaddons.client.render.Ui.textCentered(g, tag, cx, y + 15.5f, 0xFFECEEF5, com.blixu.blixuaddons.client.render.UiFont.SMALL);
 		}
-		com.blixu.blixuaddons.client.render.GlowPreview.paint(g, look, color.argb(), time,
-			com.blixu.blixuaddons.client.render.GlowPreview.mob(cx, bottom, 1.65f), 0xFF141414);
+		// the real model of the first listed mob; the drawn figure only when there's no world to make it in
+		if (first.isEmpty() || !com.blixu.blixuaddons.client.render.MobModelPreview.draw(g, first,
+			com.blixu.blixuaddons.client.feature.GlowStyle.encode(color.argb(), 1f, com.blixu.blixuaddons.client.feature.GlowStyle.MOB),
+			look.radius != null ? look.radius.getF() : 1f, time, x + 2, y + 24, w - 4, h - 26))
+			com.blixu.blixuaddons.client.render.GlowPreview.paint(g, look, color.argb(), time,
+				com.blixu.blixuaddons.client.render.GlowPreview.mob(cx, bottom, 1.65f), 0xFF141414);
 		com.blixu.blixuaddons.client.render.Ui.text(g, look.fillDesign.label() + " fill", x + 6, y + h - 11, 0xFF9097AB, com.blixu.blixuaddons.client.render.UiFont.SMALL);
 	}
 

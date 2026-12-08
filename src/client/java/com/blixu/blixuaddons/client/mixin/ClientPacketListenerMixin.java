@@ -22,6 +22,18 @@ public abstract class ClientPacketListenerMixin {
 		ServerClock.onTimePacket(System.currentTimeMillis());
 	}
 
+	/** Sound and particle positions: evidence for which freshly spawned boss is yours. */
+	@Inject(method = "handleSoundEvent", at = @At("TAIL"))
+	private void blixuaddons$sound(net.minecraft.network.protocol.game.ClientboundSoundPacket packet, CallbackInfo ci) {
+		com.blixu.blixuaddons.client.feature.slayer.SlayerSignals.record(packet.getX(), packet.getY(), packet.getZ());
+	}
+
+	@Inject(method = "handleParticleEvent", at = @At("TAIL"))
+	private void blixuaddons$particles(net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket packet, CallbackInfo ci) {
+		com.blixu.blixuaddons.client.feature.slayer.SlayerSignals.record(packet.getX(), packet.getY(), packet.getZ());
+		com.blixu.blixuaddons.client.feature.slayer.SvenTracker.onParticle(packet);
+	}
+
 	@Inject(method = "handleBlockUpdate", at = @At("TAIL"))
 	private void blixuaddons$block(ClientboundBlockUpdatePacket packet, CallbackInfo ci) {
 		VoidgloomTracker.onBlock(packet.getPos(), packet.getBlockState());

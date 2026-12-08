@@ -17,6 +17,7 @@ public class HudStyle extends Module {
 		Edge(String l) { label = l; }
 	}
 
+	private final com.blixu.blixuaddons.client.module.setting.SectionSetting panelHeader = add(new com.blixu.blixuaddons.client.module.setting.SectionSetting("panel_header", "Panel", "colours and shape"));
 	public final ColorSetting background = add(new ColorSetting("background", "Background", 0x101218));
 	public final NumberSetting backgroundOpacity = add(new NumberSetting("background_opacity", "Background opacity", 0.7, 0, 1, 0.05));
 	public final ColorSetting border = add(new ColorSetting("border", "Border colour", 0x2A2E3D));
@@ -25,6 +26,7 @@ public class HudStyle extends Module {
 	public final NumberSetting padding = add(new NumberSetting("padding", "Padding", 5, 2, 12, 0.5));
 	public final BoolSetting shadow = add(new BoolSetting("shadow", "Shadow", true));
 
+	private final com.blixu.blixuaddons.client.module.setting.SectionSetting blurHeader = add(new com.blixu.blixuaddons.client.module.setting.SectionSetting("blur_header", "Blur", "what's behind the panels"));
 	public final BoolSetting blur = add(new BoolSetting("blur", "Background blur", true));
 	public final NumberSetting blurRadius = add(new NumberSetting("blur_radius", "Blur radius", 8, 1, 24, 1)
 		.visibleWhen(blur::get));
@@ -33,6 +35,7 @@ public class HudStyle extends Module {
 	public final BoolSetting blurTarget = add(new BoolSetting("blur_target", "Blur: target panel", true).visibleWhen(blur::get));
 	public final BoolSetting blurMenu = add(new BoolSetting("blur_menu", "Blur: menu window", true).visibleWhen(blur::get));
 
+	private final com.blixu.blixuaddons.client.module.setting.SectionSetting glowHeader = add(new com.blixu.blixuaddons.client.module.setting.SectionSetting("glow_header", "Glow", "panel, border and text"));
 	public final ColorSetting glowColor = add(new ColorSetting("glow_color", "Glow colour", 0x8B5CF6));
 	public final NumberSetting glowIntensity = add(new NumberSetting("glow_intensity", "Panel glow", 0.35, 0, 1, 0.05));
 	public final EnumSetting<Edge> glowEdge = add(new EnumSetting<>("glow_edge", "Glow edge", Edge.SOFT, e -> e.label));
@@ -42,6 +45,7 @@ public class HudStyle extends Module {
 	public final BoolSetting textGlow = add(new BoolSetting("text_glow", "Text glow", false));
 	public final NumberSetting textGlowStrength = add(new NumberSetting("text_glow_strength", "Text glow strength", 0.6, 0, 1, 0.05)
 		.visibleWhen(textGlow::get));
+	private final com.blixu.blixuaddons.client.module.setting.SectionSetting motionHeader = add(new com.blixu.blixuaddons.client.module.setting.SectionSetting("motion_header", "Accent & motion", "highlights and animations"));
 	public final ColorSetting accent = add(new ColorSetting("accent", "Accent colour", 0x8B5CF6));
 
 	public final NumberSetting animDuration = add(new NumberSetting("anim_duration", "Animation duration", 0.15, 0.02, 0.6, 0.01));
@@ -56,6 +60,11 @@ public class HudStyle extends Module {
 	/** Smoothing speed matching the configured animation duration (≈ 95% done after that time). */
 	public float animSpeed() {
 		return 3f / animDuration.getF();
+	}
+
+	@Override
+	public boolean wideCard() {
+		return true;
 	}
 
 	@Override

@@ -15,7 +15,7 @@ public class ConfigProfiles extends Module {
 
 	public ConfigProfiles() {
 		super("profiles", "Config Profiles",
-			"Save, load and delete complete setups by name.",
+			"Save, load, export and import your whole setup.",
 			Category.HUD, "gear", true);
 		add(new ActionSetting("save", "Save current setup", () -> label("Save"), () -> {
 			ConfigManager.saveProfile(profile.get());
@@ -29,6 +29,13 @@ public class ConfigProfiles extends Module {
 			String name = ConfigManager.cleanName(profile.get());
 			status = ConfigManager.deleteProfile(name) ? "Deleted " + name : "No profile " + name;
 		}));
+		add(new ActionSetting("export", "Export whole config", () -> status.startsWith("Exported") ? status : "Copy", () -> {
+			net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(ConfigManager.exportString());
+			status = "Exported to clipboard";
+		}));
+		add(new ActionSetting("import", "Import config from clipboard", () -> status.startsWith("Imported") || status.startsWith("Clipboard") ? status : "Paste", () ->
+			status = ConfigManager.importString(net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard())
+				? "Imported from clipboard" : "Clipboard has no config"));
 		add(new ActionSetting("list", "Saved profiles", this::listLabel, () -> {
 			List<String> all = ConfigManager.listProfiles();
 			if (all.isEmpty()) return;
@@ -36,6 +43,11 @@ public class ConfigProfiles extends Module {
 			int i = all.indexOf(ConfigManager.cleanName(profile.get()).toLowerCase(java.util.Locale.ROOT));
 			profile.set(all.get((i + 1) % all.size()));
 		}));
+	}
+
+	@Override
+	public boolean wideCard() {
+		return true;
 	}
 
 	private String label(String verb) {

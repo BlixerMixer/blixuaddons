@@ -36,7 +36,7 @@ public class Cosmetics extends Module {
 
 	public enum Wings {
 		NONE("None"), FEATHERED("Feathered"), ENERGY("Energy"), CRYSTAL("Crystal"), MECHANICAL("Mechanical"), MINIMAL("Minimal translucent"),
-		DRAGON("Dragon membrane");
+		DRAGON("Dragon membrane"), ANGEL("Angel"), PHOENIX("Phoenix"), BUTTERFLY("Butterfly");
 		public final String label;
 		Wings(String l) { label = l; }
 	}
@@ -58,10 +58,26 @@ public class Cosmetics extends Module {
 	public final NumberSetting wingSpread = add(new NumberSetting("wing_spread", "Wing spread angle", 25, 0, 70, 1));
 	public final BoolSetting flap = add(new BoolSetting("flap", "Flap when moving / in air", true));
 	public final BoolSetting halo = add(new BoolSetting("halo", "Halo", false));
+	public final NumberSetting haloOffset = add(new NumberSetting("halo_offset", "Halo height offset", 0, -0.3, 0.5, 0.01).visibleWhen(halo::get));
 	public final BoolSetting rings = add(new BoolSetting("rings", "Floating rings", false));
 	public final BoolSetting shoulders = add(new BoolSetting("shoulders", "Shoulder ornaments", false));
 	public final BoolSetting back = add(new BoolSetting("back", "Back ornament", false));
 	public final BoolSetting crown = add(new BoolSetting("crown", "Decorative crown", false));
+	public final NumberSetting crownOffset = add(new NumberSetting("crown_offset", "Crown height offset", 0, -0.3, 0.5, 0.01).visibleWhen(crown::get));
+	public final BoolSetting catEars = add(new BoolSetting("cat_ears", "Cat ears", false));
+	public final BoolSetting catTail = add(new BoolSetting("cat_tail", "Cat tail", false));
+	public final ColorSetting catColor = add(new ColorSetting("cat_color", "Cat colour", 0x1E1E23).visibleWhen(() -> catEars.get() || catTail.get()));
+	public final ColorSetting catFur = add(new ColorSetting("cat_fur", "Fur colour (tail tip, ear fur)", 0xF2F2F2).visibleWhen(() -> catEars.get() || catTail.get()));
+	public final ColorSetting catInner = add(new ColorSetting("cat_inner", "Inner ear colour", 0xFFA8C8).visibleWhen(catEars::get));
+	public final NumberSetting furAmount = add(new NumberSetting("fur_amount", "Fur amount", 1, 0, 2, 0.05).visibleWhen(() -> catEars.get() || catTail.get()));
+	public final NumberSetting furDensity = add(new NumberSetting("fur_density", "Fur density", 0.5, 0.05, 1, 0.05).visibleWhen(() -> (catEars.get() || catTail.get()) && furAmount.getF() > 0.05f));
+	public final NumberSetting furLength = add(new NumberSetting("fur_length", "Fur length", 1, 0.2, 3, 0.05).visibleWhen(() -> (catEars.get() || catTail.get()) && furAmount.getF() > 0.05f));
+	public final NumberSetting earSize = add(new NumberSetting("ear_size", "Ear size", 1, 0.5, 2, 0.05).visibleWhen(catEars::get));
+	public final NumberSetting earOffset = add(new NumberSetting("ear_offset", "Ear height offset", 0, -0.3, 0.5, 0.01).visibleWhen(catEars::get));
+	public final NumberSetting tailLength = add(new NumberSetting("tail_length", "Tail length", 1, 0.4, 2, 0.05).visibleWhen(catTail::get));
+	public final NumberSetting tailWidth = add(new NumberSetting("tail_width", "Tail thickness", 1, 0.4, 2.5, 0.05).visibleWhen(catTail::get));
+	public final NumberSetting wiggle = add(new NumberSetting("tail_wiggle", "Wiggle amount", 1, 0, 2.5, 0.05).visibleWhen(catTail::get));
+	public final NumberSetting wiggleSpeed = add(new NumberSetting("tail_wiggle_speed", "Wiggle speed", 1, 0.2, 3, 0.05).visibleWhen(catTail::get));
 	public final NumberSetting accessoryScale = add(new NumberSetting("accessory_scale", "Accessory scale", 1, 0.5, 2, 0.05));
 
 	public final ColorSetting primary = add(new ColorSetting("primary", "Primary colour", 0xD9B26B));
@@ -85,6 +101,12 @@ public class Cosmetics extends Module {
 	private final Mesh backOrb = Mesh.bipyramid(8, 0.1f, 0.13f, 0.13f);
 	private final Mesh spike = Mesh.bipyramid(4, 0.025f, 0.09f, 0.01f);
 	private final Mesh star = Mesh.star(5, 0.06f, 0.025f, 0.02f);
+	private final Mesh catEar = catEar(), catEarInner = catEarInner();
+	private Mesh catEarFur = catEarFur(0.5f, 1f);
+	private float earFurDensity = 0.5f, earFurLength = 1f;
+	/** Next idle ear twitch (seconds of animation time) and which ear. */
+	private float nextTwitch = 2f, twitchStart = -10f;
+	private int twitchSide = 1;
 	private final Quaternionf head = new Quaternionf(), body = new Quaternionf(), q = new Quaternionf(), cq = new Quaternionf();
 	private final Vector3f v = new Vector3f();
 	private final ParticlePool sparkles = new ParticlePool(300, ParticlePool.Kind.COSMETIC);
@@ -189,6 +211,247 @@ public class Cosmetics extends Module {
 		return m;
 	}
 
+	// ------------------------------------------------------------------ cat ears + tail
+
+	// Ear wedge: a 4-sided pyramid on a flat base, front face leaning back so the ear points up and a
+	// little backward. Base 0.17 wide, 0.09 deep, 0.19 tall; +Z is the front (the way you face).
+	private static final float EAR_W = 0.085f, EAR_D = 0.045f, EAR_H = 0.19f;
+
+	private static Mesh catEar() {
+		Mesh m = new Mesh();
+		float w = EAR_W, d = EAR_D, h = EAR_H, tz = -d * 0.4f;
+		m.tri(-w, 0, d, w, 0, d, 0, h, tz, 0, 0, 1);    // front
+		m.tri(w, 0, -d, -w, 0, -d, 0, h, tz, 0, 0, 1);  // back
+		m.tri(w, 0, d, w, 0, -d, 0, h, tz, 0, 0, 1);    // outer sides
+		m.tri(-w, 0, -d, -w, 0, d, 0, h, tz, 0, 0, 1);
+		m.quad(-w, 0, d, -w, 0, -d, w, 0, -d, w, 0, d, 0, 0, 0, 0); // base
+		return m;
+	}
+
+	/** A point on the ear's front face: u -1..1 across the base, v 0 (base) .. 1 (tip), lifted slightly off it. */
+	private static float[] earFront(float u, float v, float lift) {
+		float w = EAR_W, d = EAR_D, h = EAR_H, tz = -d * 0.4f;
+		return new float[] {u * w * (1 - v), h * v, d + (tz - d) * v + lift};
+	}
+
+	/**
+	 * The fur on the ear's front: a pale panel filling most of the face, and tufts of long fur that stick
+	 * out of it from the base and along both edges, like the fluffy ears of a real cat.
+	 */
+	private static Mesh catEarFur(float density, float length) {
+		Mesh m = new Mesh();
+		float[] a = earFront(-0.86f, 0.03f, 0.003f), b = earFront(0.86f, 0.03f, 0.003f), c = earFront(0f, 0.86f, 0.003f);
+		m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 1, 1, 1);
+		java.util.Random rnd = new java.util.Random(7);
+		// tufts along the base, sticking forward and up (count from density, reach from length)
+		int base = Math.max(2, Math.round(14 * density));
+		float halfW = 0.9f / base;
+		for (int i = 0; i < base; i++) {
+			float u = base == 1 ? 0 : -0.8f + 1.6f * i / (base - 1);
+			float reach = (0.3f + rnd.nextFloat() * 0.12f) * length;
+			float[] p0 = earFront(u - halfW, 0.02f, 0.006f), p1 = earFront(u + halfW, 0.02f, 0.006f),
+				tip = earFront(u * 0.85f + (rnd.nextFloat() - 0.5f) * 0.1f, Math.min(0.95f, reach), 0.03f * length);
+			m.tri(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], tip[0], tip[1], tip[2], 1, 1, 0.8f);
+		}
+		// tufts along both edges, leaning in toward the middle
+		int edge = Math.max(1, Math.round(8 * density));
+		for (int side = -1; side <= 1; side += 2) {
+			for (int i = 0; i < edge; i++) {
+				float v = 0.08f + 0.66f * i / Math.max(1, edge - 1);
+				float[] p0 = earFront(side * 0.92f, v, 0.006f), p1 = earFront(side * 0.92f, Math.min(0.95f, v + 0.12f), 0.006f),
+					tip = earFront(side * (0.92f - 0.57f * length), Math.min(0.97f, v + 0.2f * length), 0.022f * length);
+				m.tri(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], tip[0], tip[1], tip[2], 1, 1, 0.8f);
+			}
+		}
+		return m;
+	}
+
+	/** The pink inner core, in the middle of the fur panel. */
+	private static Mesh catEarInner() {
+		Mesh m = new Mesh();
+		float[] a = earFront(-0.42f, 0.16f, 0.008f), b = earFront(0.42f, 0.16f, 0.008f), c = earFront(0f, 0.62f, 0.008f);
+		m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 0, 0, 1);
+		return m;
+	}
+
+	/** Two cat ears on top of the head, tilted outward, with an occasional idle twitch. */
+	private void drawCatEars(WorldCtx ctx, GeoBatch faces, double px, double neckY, double pz, float time,
+							 int ca, int cb, float op, float shade, int edge) {
+		float s = accessoryScale.getF() * earSize.getF();
+		if (idle.get() && time > nextTwitch) {
+			twitchStart = time;
+			twitchSide = random.nextBoolean() ? 1 : -1;
+			nextTwitch = time + 2.5f + random.nextFloat() * 4f;
+		}
+		float tw = time - twitchStart;
+		float twitch = tw >= 0 && tw < 0.35f ? Mth.sin(tw / 0.35f * Mth.PI) * 0.45f : 0f;
+		int inner = Colors.withAlpha(catInner.argb(), op);
+		int fur = Colors.withAlpha(catColor.argb(), op), furDark = Colors.withAlpha(Colors.scale(catColor.argb() | 0xFF000000, 0.75f), op);
+		int pale = Colors.withAlpha(catFur.argb(), op), paleShade = Colors.withAlpha(Colors.scale(catFur.argb() | 0xFF000000, 0.82f), op);
+		boolean furry = furAmount.getF() > 0.05f;
+		if (furDensity.getF() != earFurDensity || furLength.getF() != earFurLength) {
+			earFurDensity = furDensity.getF();
+			earFurLength = furLength.getF();
+			catEarFur = catEarFur(earFurDensity, earFurLength); // only when the sliders move
+		}
+		head.transform(v.set(0, 0.5f + earOffset.getF(), 0));
+		com.blixu.blixuaddons.client.feature.CosmeticParts.report("ears", "Cat Ears", px + v.x, neckY + v.y, pz + v.z, 0.25f * s);
+		for (int side = -1; side <= 1; side += 2) {
+			head.transform(v.set(side * 0.15f * s, 0.43f + earOffset.getF(), 0.02f * s));
+			q.set(head).rotateZ(-side * 0.28f).rotateX(side == twitchSide ? -twitch : 0f);
+			catEar.draw(ctx, faces, px + v.x, neckY + v.y, pz + v.z, q, s, furDark, fur, shade, 0, 0);
+			if (furry) catEarFur.draw(ctx, faces, px + v.x, neckY + v.y, pz + v.z, q, s, paleShade, pale, shade * 0.6f, 0, 0);
+			catEarInner.draw(ctx, faces, px + v.x, neckY + v.y, pz + v.z, q, s, inner, inner, shade * 0.4f, 0, 0);
+		}
+	}
+
+	private static final int TAIL_SEGMENTS = 26, TAIL_SIDES = 14;
+	// centreline (world) and radius per ring, reused every frame
+	private final double[] tx = new double[TAIL_SEGMENTS + 1], ty = new double[TAIL_SEGMENTS + 1], tz = new double[TAIL_SEGMENTS + 1];
+	private final float[] tr = new float[TAIL_SEGMENTS + 1];
+	private final Vector3f tT = new Vector3f(), tN = new Vector3f(), tB = new Vector3f(), tTmp = new Vector3f();
+	// two rolling rings (x, y, z camera-relative, light) for the body and for the fluffy outer coat
+	private final float[][] ring = new float[2][TAIL_SIDES * 4], coat = new float[2][TAIL_SIDES * 4], coat2 = new float[2][TAIL_SIDES * 4];
+	// outward direction per side of the current ring (x, y, z), for the fur tufts
+	private final float[] ringN = new float[TAIL_SIDES * 3];
+	private static final Vector3f TAIL_LIGHT = new Vector3f(0.35f, 1f, 0.25f).normalize();
+
+	/** Stable 0..1 noise per (ring, side): the tufts of the fur. */
+	private static float tuft(int a, int b) {
+		int h = a * 73856093 ^ b * 19349663;
+		h ^= h >>> 13;
+		h *= 0x5bd1e995;
+		h ^= h >>> 15;
+		return (h & 0xFFFF) / 65535f;
+	}
+
+	/**
+	 * A fluffy cat tail: a fat brush that swells toward the middle and ends in a round tip, its surface
+	 * broken into tufts, wrapped in a translucent outer coat of longer fur. It leaves the lower back
+	 * backward and a little down, then curls up; a wave runs from base to tip (faster and wider while
+	 * you move). Cat colour, turning into the fur colour over the last fifth like a white-tipped tail.
+	 * Rings follow the curve by parallel transport so the tube never twists; lit from above.
+	 */
+	private void drawCatTail(WorldCtx ctx, GeoBatch faces, double px, double neckY, double pz, float time, boolean moving,
+							 int ca, int cb, float op) {
+		float s = accessoryScale.getF(), len = tailLength.getF() * s, thick = tailWidth.getF() * s, furK = furAmount.getF();
+		float speed = (moving ? 6f : 3f) * wiggleSpeed.getF();
+		float amp = (moving ? 0.2f : 0.13f) * wiggle.getF() * (idle.get() || moving ? 1f : 0.35f);
+		int body0 = catColor.argb() | 0xFF000000, tip = catFur.argb() | 0xFF000000;
+		int n = TAIL_SEGMENTS;
+		for (int i = 0; i <= n; i++) {
+			float t = i / (float) n;
+			float wave = Mth.sin(time * speed - t * 4.2f);
+			float flick = Mth.sin(time * speed * 1.7f - t * 6f) * t * t * 0.35f;
+			float x = (wave * t + flick) * amp * len;
+			float y = -0.74f + (-0.08f * t + 0.62f * t * t) * len + Mth.cos(time * speed * 0.5f - t * 3f) * 0.025f * t * wiggle.getF() * len;
+			float z = -0.14f - 0.5f * t * len + 0.18f * t * t * t * len;
+			body.transform(v.set(x, y, z));
+			tx[i] = px + v.x; ty[i] = neckY + v.y; tz[i] = pz + v.z;
+			// brush profile: narrow at the root, fattest past the middle, a round dome at the tip
+			float r = (0.045f + 0.05f * Mth.sin(Mth.PI * Math.min(1f, t * 1.15f) * 0.9f)) * thick;
+			if (t < 0.08f) r *= 0.75f + 0.25f * t / 0.08f;
+			if (t > 0.86f) { float e = (t - 0.86f) / 0.14f; r *= Mth.sqrt(Math.max(0f, 1f - e * e)); }
+			tr[i] = r;
+		}
+		report("tail", "Cat Tail", tx[n / 2], ty[n / 2], tz[n / 2], 0.32f * len);
+		tangent(0);
+		tN.set(0, 1, 0);
+		if (Math.abs(tT.dot(tN)) > 0.9f) tN.set(1, 0, 0);
+		tN.sub(tTmp.set(tT).mul(tT.dot(tN))).normalize();
+		float k = ctx.k();
+		for (int i = 0; i <= n; i++) {
+			tangent(i);
+			tN.sub(tTmp.set(tT).mul(tT.dot(tN))).normalize();
+			tB.set(tT).cross(tN);
+			float[] cur = ring[i & 1], cc = coat[i & 1], cc2 = coat2[i & 1];
+			float cxr = ctx.rx(tx[i]), cyr = ctx.ry(ty[i]), czr = ctx.rz(tz[i]);
+			for (int j = 0; j < TAIL_SIDES; j++) {
+				float a = Mth.TWO_PI * j / TAIL_SIDES, ca2 = Mth.cos(a), sa = Mth.sin(a);
+				float nx = tN.x * ca2 + tB.x * sa, ny = tN.y * ca2 + tB.y * sa, nz = tN.z * ca2 + tB.z * sa;
+				float light = 0.5f + 0.5f * Math.max(0f, nx * TAIL_LIGHT.x + ny * TAIL_LIGHT.y + nz * TAIL_LIGHT.z);
+				ringN[j * 3] = nx; ringN[j * 3 + 1] = ny; ringN[j * 3 + 2] = nz;
+				// tufted body: each vertex pushed in or out a little, steady (not flickering) per tuft
+				float rb = tr[i] * k * (1f + furK * 0.22f * (tuft(i, j) - 0.5f));
+				cur[j * 4] = cxr + nx * rb; cur[j * 4 + 1] = cyr + ny * rb; cur[j * 4 + 2] = czr + nz * rb; cur[j * 4 + 3] = light;
+				// outer coat: longer, spikier fur around the body
+				float rc = tr[i] * k * (1.12f + furK * 0.38f * tuft(i * 7 + 3, j * 5 + 1));
+				cc[j * 4] = cxr + nx * rc; cc[j * 4 + 1] = cyr + ny * rc; cc[j * 4 + 2] = czr + nz * rc; cc[j * 4 + 3] = light;
+				// a second, wider shell of the textured coat: the fur strands read as depth, not as one surface
+				float rc2 = tr[i] * k * (1.2f + furK * 0.3f * furLength.getF());
+				cc2[j * 4] = cxr + nx * rc2; cc2[j * 4 + 1] = cyr + ny * rc2; cc2[j * 4 + 2] = czr + nz * rc2; cc2[j * 4 + 3] = light;
+			}
+			if (i == 0) continue;
+			float[] prev = ring[(i - 1) & 1], pc = coat[(i - 1) & 1], pc2 = coat2[(i - 1) & 1];
+			// fur texture coordinates: around the tail (u, twice per turn) and along it (v, strands follow the length)
+			int vr = (i - 1) % RINGS_PER_TILE;
+			float v0 = vr / (float) RINGS_PER_TILE, v1 = (vr + 1) / (float) RINGS_PER_TILE;
+			int vr2 = (i + 2) % RINGS_PER_TILE; // outer shell: shifted so its strands don't line up with the inner one
+			float w0 = vr2 / (float) RINGS_PER_TILE, w1 = (vr2 + 1) / (float) RINGS_PER_TILE;
+			float t0 = (i - 1) / (float) n, t1 = i / (float) n;
+			int c0 = Colors.lerp(body0, tip, Mth.clamp((t0 - 0.74f) / 0.14f, 0f, 1f)), c1 = Colors.lerp(body0, tip, Mth.clamp((t1 - 0.74f) / 0.14f, 0f, 1f));
+			for (int j = 0; j < TAIL_SIDES; j++) {
+				int j2 = (j + 1) % TAIL_SIDES;
+				// two texture repeats around the tail: each repeat spans SIDES_PER_TILE quads
+				float u0 = (j % SIDES_PER_TILE) / (float) SIDES_PER_TILE, u1 = (j % SIDES_PER_TILE + 1) / (float) SIDES_PER_TILE;
+				furQuad(com.blixu.blixuaddons.client.render.FurRenderer.BODY, prev, cur, j, j2, u0, u1, v0, v1,
+					shadeFur(c0, prev[j * 4 + 3], op), shadeFur(c1, cur[j * 4 + 3], op), shadeFur(c1, cur[j2 * 4 + 3], op), shadeFur(c0, prev[j2 * 4 + 3], op));
+				if (furK > 0.05f && tuft(i * 17 + 3, j * 29 + 5) < furDensity.getF()) {
+					// a tuft of fur growing out of this patch: a thin blade from the ring before to this one,
+					// its point pushed outward and swept toward the tip like brushed fur; longer toward the
+					// end, where the tail turns into a white brush
+					float len2 = tr[i] * k * furK * furLength.getF() * (0.55f + 0.9f * tuft(i * 13 + 5, j * 3 + 2)) * (0.8f + 0.7f * t1);
+					float sway = (tuft(i * 3 + 1, j * 11 + 7) - 0.5f) * 0.6f;
+					float nx = ringN[j * 3], ny = ringN[j * 3 + 1], nz = ringN[j * 3 + 2];
+					float bx = tB.x * sway, by = tB.y * sway, bz = tB.z * sway;
+					float mx = (prev[j * 4] + cur[j * 4]) * 0.5f, my = (prev[j * 4 + 1] + cur[j * 4 + 1]) * 0.5f, mz = (prev[j * 4 + 2] + cur[j * 4 + 2]) * 0.5f;
+					float px2 = mx + (nx + tT.x * 0.9f + bx) * len2, py2 = my + (ny + tT.y * 0.9f + by) * len2, pz2 = mz + (nz + tT.z * 0.9f + bz) * len2;
+					// tips fade out, so the blades read as soft wisps over the textured fur instead of hard spikes
+						int cRoot = shadeFur(c0, prev[j * 4 + 3], op), cTip = shadeFur(Colors.lerp(c1, tip, 0.15f), cur[j * 4 + 3] * 1.1f, op * 0.12f);
+					faces.tri(prev[j * 4], prev[j * 4 + 1], prev[j * 4 + 2], cur[j2 * 4], cur[j2 * 4 + 1], cur[j2 * 4 + 2], px2, py2, pz2, cRoot, cRoot, cTip);
+					faces.tri(cur[j * 4], cur[j * 4 + 1], cur[j * 4 + 2], prev[j2 * 4], prev[j2 * 4 + 1], prev[j2 * 4 + 2], px2, py2, pz2, cRoot, cRoot, cTip);
+				}
+				if (furK > 0.05f) {
+					// textured coat: see-through strands (the texture's alpha) in two shells, the outer one fainter
+					float ca3 = op * Math.min(1f, 0.75f * furK), ca4 = op * Math.min(1f, 0.5f * furK);
+					furQuad(com.blixu.blixuaddons.client.render.FurRenderer.COAT, pc, cc, j, j2, u0, u1, v0, v1,
+						shadeFur(c0, pc[j * 4 + 3], ca3), shadeFur(c1, cc[j * 4 + 3], ca3), shadeFur(c1, cc[j2 * 4 + 3], ca3), shadeFur(c0, pc[j2 * 4 + 3], ca3));
+					furQuad(com.blixu.blixuaddons.client.render.FurRenderer.COAT, pc2, cc2, j, j2, u1, u0, w0, w1,
+						shadeFur(c0, pc2[j * 4 + 3], ca4), shadeFur(c1, cc2[j * 4 + 3], ca4), shadeFur(c1, cc2[j2 * 4 + 3], ca4), shadeFur(c0, pc2[j2 * 4 + 3], ca4));
+				}
+			}
+		}
+	}
+
+	/** Fur texture tiling: rings per repeat along the tail, quads per repeat around it (TAIL_SIDES / 2). */
+	private static final int RINGS_PER_TILE = 5, SIDES_PER_TILE = TAIL_SIDES / 2;
+
+	/** One textured quad between ring {@code a} (earlier) and ring {@code b}, sides j..j2. */
+	private void furQuad(int layer, float[] a, float[] b, int j, int j2, float u0, float u1, float v0, float v1, int ca0, int cb0, int cb1, int ca1) {
+		float nx = ringN[j * 3], ny = ringN[j * 3 + 1], nz = ringN[j * 3 + 2];
+		float ua = com.blixu.blixuaddons.client.render.FurRenderer.tileU(layer, u0), ub = com.blixu.blixuaddons.client.render.FurRenderer.tileU(layer, u1);
+		com.blixu.blixuaddons.client.render.FurRenderer.vertex(a[j * 4], a[j * 4 + 1], a[j * 4 + 2], ua, v0, ca0, nx, ny, nz);
+		com.blixu.blixuaddons.client.render.FurRenderer.vertex(b[j * 4], b[j * 4 + 1], b[j * 4 + 2], ua, v1, cb0, nx, ny, nz);
+		com.blixu.blixuaddons.client.render.FurRenderer.vertex(b[j2 * 4], b[j2 * 4 + 1], b[j2 * 4 + 2], ub, v1, cb1, nx, ny, nz);
+		com.blixu.blixuaddons.client.render.FurRenderer.vertex(a[j2 * 4], a[j2 * 4 + 1], a[j2 * 4 + 2], ub, v0, ca1, nx, ny, nz);
+	}
+
+	private static void report(String id, String label, double x, double y, double z, float r) {
+		com.blixu.blixuaddons.client.feature.CosmeticParts.report(id, label, x, y, z, r);
+	}
+
+	/** Direction of the tail at ring i (central difference), into tT. */
+	private void tangent(int i) {
+		int a = Math.max(0, i - 1), b = Math.min(TAIL_SEGMENTS, i + 1);
+		tT.set((float) (tx[b] - tx[a]), (float) (ty[b] - ty[a]), (float) (tz[b] - tz[a]));
+		if (tT.lengthSquared() < 1e-10f) tT.set(0, 0, -1);
+		tT.normalize();
+	}
+
+	private static int shadeFur(int c, float light, float op) {
+		return Colors.withAlpha(Colors.scale(c, 0.55f + 0.6f * light), op);
+	}
+
 	/** Classic cone with a zig-zag geometric band. */
 	private static Mesh decoratedHat() {
 		Mesh m = classicHat(20, 0.62f, 0.42f, true);
@@ -217,7 +480,7 @@ public class Cosmetics extends Module {
 		double px = Mth.lerp(pt, p.xo, p.getX()), py = Mth.lerp(pt, p.yo, p.getY()), pz = Mth.lerp(pt, p.zo, p.getZ());
 		float bodyYaw = PlayerSpin.bodyYaw(Mth.rotLerp(pt, p.yBodyRotO, p.yBodyRot)) * Mth.DEG_TO_RAD;
 		float headYaw = Mth.rotLerp(pt, p.yHeadRotO, p.yHeadRot) * Mth.DEG_TO_RAD;
-		var spin = com.blixu.blixuaddons.client.module.ModuleManager.active(PlayerSpin.class);
+		var spin = PlayerSpin.showing();
 		if (spin != null && spin.spinHead.get()) headYaw = bodyYaw;
 		float pitch = p.getXRot(pt) * Mth.DEG_TO_RAD;
 		boolean crouch = PlayerSpin.crouching(p.getPose() == Pose.CROUCHING);
@@ -227,6 +490,9 @@ public class Cosmetics extends Module {
 		if (crouch) body.rotateX(0.5f);
 		head.identity().rotateY(-headYaw).rotateX(pitch);
 		double neckY = py + (crouch ? 1.12 : 1.5);
+		// shrink with your model (Third Person Aim), scaled around your feet
+		float size = com.blixu.blixuaddons.client.module.impl.camera.ThirdPersonAim.selfScale();
+		if (size != 1f) ctx.pushScale(px, py, pz, size);
 
 		Material mat = material.get();
 		GeoBatch faces = mat == Material.GLOW ? ctx.glow : ctx.fill;
@@ -246,6 +512,7 @@ public class Cosmetics extends Module {
 				head.transform(v.set(0, 0.42f + hatOffset.getF(), 0));
 				double hx = px + v.x, hy = neckY + v.y, hz = pz + v.z;
 				hats[h.ordinal()].draw(ctx, faces, hx, hy, hz, q, hatScale.getF(), cb, ca, shade, edge, 1.5f);
+				com.blixu.blixuaddons.client.feature.CosmeticParts.report("hat", "Hat", hx, hy + 0.15 * hatScale.getF(), hz, 0.42f * hatScale.getF());
 				if (h == Hat.FANTASY) {
 					for (int i = 0; i < 2; i++) {
 						q.set(head).rotateY(time * (i == 0 ? 1.2f : -0.8f)).rotateX(0.25f * (i == 0 ? 1 : -1));
@@ -260,23 +527,28 @@ public class Cosmetics extends Module {
 			}
 			if (crown.get()) {
 				float s = accessoryScale.getF();
+				head.transform(v.set(0, 0.55f + crownOffset.getF(), 0));
+				com.blixu.blixuaddons.client.feature.CosmeticParts.report("crown", "Crown", px + v.x, neckY + v.y, pz + v.z, 0.3f * s);
 				for (int i = 0; i < 8; i++) {
 					float a = Mth.TWO_PI * i / 8;
-					head.transform(v.set(Mth.cos(a) * 0.24f * s, 0.5f + hatOffset.getF(), Mth.sin(a) * 0.24f * s));
+					head.transform(v.set(Mth.cos(a) * 0.24f * s, 0.5f + crownOffset.getF(), Mth.sin(a) * 0.24f * s));
 					q.set(head);
 					spike.draw(ctx, faces, px + v.x, neckY + v.y, pz + v.z, q, s, cb, Colors.withAlpha(accent.argb(), op), shade, 0, 0);
 				}
 			}
+			if (catEars.get()) drawCatEars(ctx, faces, px, neckY, pz, time, ca, cb, op, shade, edge);
 			if (halo.get()) {
 				float bob = idle.get() ? Mth.sin(time * 2f) * 0.03f : 0;
 				q.identity().rotateY(-headYaw + time * 0.5f);
-				double hy = neckY + 0.78 + bob + hatOffset.getF() * 0.5;
+				double hy = neckY + 0.78 + bob + haloOffset.getF();
 				haloMesh.draw(ctx, ctx.glow, px, hy, pz, q, accessoryScale.getF(), Colors.withAlpha(accent.argb(), op), Colors.withAlpha(0xFFFFFFFF, op), 0, 0, 0);
+				com.blixu.blixuaddons.client.feature.CosmeticParts.report("halo", "Halo", px, hy, pz, 0.3f * accessoryScale.getF());
 				if (glow.getF() > 0) ctx.billboard(ctx.glow, px, hy, pz, 0.45f * accessoryScale.getF(), 0, Colors.withAlpha(accent.argb(), 0.25f * glow.getF()), Shape.SOFT);
 			}
 		}
 
 		if (rings.get()) {
+			com.blixu.blixuaddons.client.feature.CosmeticParts.report("rings", "Floating Rings", px + 0.55 * accessoryScale.getF(), py + 1.05, pz, 0.25f, px, py + 1.05, pz);
 			for (int i = 0; i < 2; i++) {
 				q.identity().rotateY(time * (i == 0 ? 0.8f : -0.6f)).rotateX(0.35f * (i == 0 ? 1 : -1)).rotateZ(0.2f * i);
 				double ry = py + 0.9 + i * 0.35 + (idle.get() ? Mth.sin(time * 1.5f + i) * 0.04 : 0);
@@ -290,6 +562,7 @@ public class Cosmetics extends Module {
 				q.set(body).rotateY(time * 1.5f * side);
 				double sy = neckY + v.y + (idle.get() ? Mth.sin(time * 2f + side) * 0.02 : 0) + 0.06;
 				crystal.draw(ctx, faces, px + v.x, sy, pz + v.z, q, accessoryScale.getF(), cb, Colors.withAlpha(accent.argb(), op), shade, edge, 1.2f);
+				com.blixu.blixuaddons.client.feature.CosmeticParts.report("shoulders", "Shoulder Crystal", px + v.x, sy, pz + v.z, 0.16f * accessoryScale.getF());
 			}
 		}
 		if (back.get()) {
@@ -297,7 +570,13 @@ public class Cosmetics extends Module {
 			q.identity().rotateY(time).rotateX(time * 0.6f);
 			double by = neckY + v.y + (idle.get() ? Mth.sin(time * 1.8f) * 0.06 : 0);
 			backOrb.draw(ctx, faces, px + v.x, by, pz + v.z, q, accessoryScale.getF(), Colors.withAlpha(accent.argb(), op), ca, shade, edge, 1.2f);
+			com.blixu.blixuaddons.client.feature.CosmeticParts.report("back", "Back Ornament", px + v.x, by, pz + v.z, 0.2f * accessoryScale.getF());
 			if (glow.getF() > 0) ctx.billboard(ctx.glow, px + v.x, by, pz + v.z, 0.35f * accessoryScale.getF(), 0, Colors.withAlpha(accent.argb(), 0.3f * glow.getF()), Shape.SOFT);
+		}
+
+		if (catTail.get()) {
+			boolean movingTail = p.getDeltaMovement().horizontalDistanceSqr() > 0.003;
+			drawCatTail(ctx, faces, px, neckY, pz, time, movingTail, ca, cb, op);
 		}
 
 		Wings w = wings.get();
@@ -310,6 +589,10 @@ public class Cosmetics extends Module {
 			body.transform(v.set(0, -0.2f + wingOffsetY.getF(), -0.18f - wingOffsetZ.getF()));
 			double ax = px + v.x, ay = neckY + v.y, az = pz + v.z;
 			for (int side = -1; side <= 1; side += 2) drawWing(ctx, w, ax, ay, az, side, flapAngle, op, time);
+			for (int side = -1; side <= 1; side += 2) {
+				body.transform(v.set(side * 0.55f * wingScale.getF(), 0.05f, -0.25f));
+				com.blixu.blixuaddons.client.feature.CosmeticParts.report("wings", "Wings", ax + v.x, ay + v.y, az + v.z, 0.5f * wingScale.getF(), ax, ay, az);
+			}
 		}
 
 		if (particles.get() && random.nextFloat() < ctx.dt * 12f) {
@@ -318,6 +601,7 @@ public class Cosmetics extends Module {
 				random.nextFloat() * 6f, 2f, 300);
 		}
 		sparkles.draw(ctx, op);
+		ctx.popScale();
 	}
 
 	// Wing skeleton (wing plane: x outward, y up), rebuilt each frame from the spread/flap.
@@ -355,44 +639,61 @@ public class Cosmetics extends Module {
 		int ca = Colors.withAlpha(primary.argb(), op), cb = Colors.withAlpha(secondary.argb(), op), cc = Colors.withAlpha(accent.argb(), op);
 		float down = -Mth.HALF_PI; // feathers hang "down/back" from the leading edge
 		switch (style) {
-			case FEATHERED, ENERGY -> {
-				boolean energy = style == Wings.ENERGY;
-				var batch = energy ? ctx.glow : ctx.fill;
+			case FEATHERED, ENERGY, ANGEL, PHOENIX -> {
+				boolean energy = style == Wings.ENERGY, angel = style == Wings.ANGEL, phoenix = style == Wings.PHOENIX;
+				boolean glowing = energy || phoenix;
+				var batch = glowing ? ctx.glow : ctx.fill;
 				float pulse = energy ? 0.55f + 0.45f * Mth.sin(time * 4f) : 1f;
-				int flightRoot = energy ? Colors.withAlpha(cc, op * 0.8f * pulse) : cb;
-				int flightTip = energy ? Colors.withAlpha(ca, 0f) : Colors.scale(cb, 0.8f);
-				// 10 primaries on the hand: fan out, longest at the tip
-				for (int i = 0; i < 10; i++) {
-					float t = i / 9f;
-					float ang = ja[2] + down + (0.25f + 0.95f * t);
-					float len = (0.42f + 0.26f * t) * s;
-					feather(ctx, batch, ax, ay, az, side, bx(2, t), by(2, t), ang, len, 0.085f * s, flightRoot, flightTip, 0.03f - i * 0.002f);
+				// angel wings: bigger, more and longer feathers, colours lifted toward white
+				float big = angel ? 1.22f : 1f;
+				if (angel) {
+					ca = Colors.withAlpha(Colors.lerp(ca, 0xFFFFFFFF, 0.35f), op);
+					cb = Colors.withAlpha(Colors.lerp(cb, 0xFFFFFFFF, 0.2f), op);
 				}
-				// 12 secondaries along the forearm, shorter towards the elbow
-				for (int i = 0; i < 12; i++) {
-					float t = i / 11f;
+				int flightRoot = energy ? Colors.withAlpha(cc, op * 0.8f * pulse) : phoenix ? Colors.withAlpha(cc, op * 0.95f) : cb;
+				int flightTip = energy ? Colors.withAlpha(ca, 0f) : phoenix ? Colors.withAlpha(ca, 0f) : Colors.scale(cb, 0.8f);
+				int primaries = angel ? 13 : 10, secondaries = angel ? 15 : 12;
+				// primaries on the hand: fan out, longest at the tip (phoenix: flickering like flames)
+				for (int i = 0; i < primaries; i++) {
+					float t = i / (float) (primaries - 1);
+					float ang = ja[2] + down + (0.25f + 0.95f * t);
+					float flick = phoenix ? 1f + 0.18f * Mth.sin(time * 9f + i * 1.7f) : 1f;
+					float len = (0.42f + 0.26f * t) * s * big * flick * (angel ? 1.12f : 1f);
+					feather(ctx, batch, ax, ay, az, side, bx(2, t), by(2, t), ang, len, 0.085f * s * big, flightRoot, flightTip, 0.03f - i * 0.002f, i);
+				}
+				// secondaries along the forearm, shorter towards the elbow
+				for (int i = 0; i < secondaries; i++) {
+					float t = i / (float) (secondaries - 1);
 					float ang = ja[1] + down + 0.15f * t;
-					float len = (0.34f + 0.06f * t) * s;
-					feather(ctx, batch, ax, ay, az, side, bx(1, t), by(1, t), ang, len, 0.075f * s, flightRoot, flightTip, 0.02f);
+					float flick = phoenix ? 1f + 0.14f * Mth.sin(time * 8f + i * 2.3f) : 1f;
+					float len = (0.34f + 0.06f * t) * s * big * flick;
+					feather(ctx, batch, ax, ay, az, side, bx(1, t), by(1, t), ang, len, 0.075f * s * big, flightRoot, flightTip, 0.02f, 40 + i);
+				}
+				if (phoenix && random.nextFloat() < ctx.dt * 14f) {
+					// embers drifting up off the wing
+					float t = random.nextFloat();
+					local(side, bx(2, t), by(2, t) - 0.2f * s, 0.05f);
+					sparkles.spawn(ax + v.x, ay + v.y, az + v.z, (random.nextFloat() - 0.5f) * 0.2f, 0.5f, (random.nextFloat() - 0.5f) * 0.2f, 0.8f, 0.035f, 0f,
+						Colors.withAlpha(accent.argb(), 0.95f), Colors.withAlpha(primary.argb(), 0.6f), Shape.SOFT, true, 0, 0.2f, 0, 0, 300);
 				}
 				// tertials filling the gap to the body
 				for (int i = 0; i < 5; i++) {
 					float t = 0.2f + 0.8f * i / 4f;
-					feather(ctx, batch, ax, ay, az, side, bx(0, t), by(0, t), ja[0] + down - 0.2f, (0.2f + 0.08f * t) * s, 0.07f * s, flightRoot, flightTip, 0.015f);
+					feather(ctx, batch, ax, ay, az, side, bx(0, t), by(0, t), ja[0] + down - 0.2f, (0.2f + 0.08f * t) * s * big, 0.07f * s * big, flightRoot, flightTip, 0.015f, 80 + i);
 				}
-				if (!energy) {
+				if (!glowing) {
 					// covert rows on top, like roof tiles: greater, median, lesser (front-most, shortest)
-					float[] rowLen = {0.5f, 0.32f, 0.18f};
-					int[] rowCol = {Colors.lerp(cb, ca, 0.45f), Colors.lerp(cb, ca, 0.75f), ca};
-					for (int row = 0; row < 3; row++) {
+					float[] rowLen = {0.5f, 0.32f, 0.18f, 0.1f};
+					int[] rowCol = {Colors.lerp(cb, ca, 0.45f), Colors.lerp(cb, ca, 0.75f), ca, Colors.lerp(ca, 0xFFFFFFFF, 0.15f)};
+					for (int row = 0; row < (angel ? 4 : 3); row++) {
 						for (int bone = 0; bone < 3; bone++) {
 							int n = bone == 2 ? 6 : 8;
 							for (int i = 0; i < n; i++) {
 								float t = (i + 0.5f) / n;
 								float base = bone == 2 ? 0.42f : 0.34f;
 								float ang = ja[bone] + down + (bone == 2 ? 0.25f + 0.6f * t : 0.1f);
-								feather(ctx, ctx.fill, ax, ay, az, side, bx(bone, t), by(bone, t), ang, base * rowLen[row] * s * 1.6f, 0.07f * s,
-									rowCol[row], Colors.scale(rowCol[row], 0.85f), -0.006f - row * 0.006f);
+								feather(ctx, ctx.fill, ax, ay, az, side, bx(bone, t), by(bone, t), ang, base * rowLen[row] * s * 1.6f * big, 0.07f * s * big,
+									rowCol[row], Colors.scale(rowCol[row], 0.85f), -0.006f - row * 0.006f, 100 + row * 40 + bone * 12 + i);
 							}
 						}
 					}
@@ -453,7 +754,53 @@ public class Cosmetics extends Module {
 				for (int i = 0; i < 3; i++) wingLine(ctx, ax, ay, az, side, jx[i], jy[i], jx[i + 1], jy[i + 1], bone, style == Wings.DRAGON ? 3.5f : 2f);
 				for (int f = 1; f <= fingers; f++) wingLine(ctx, ax, ay, az, side, wrist[0], wrist[1], fx[f], fy[f], bone, style == Wings.DRAGON ? 2.5f : 1.5f);
 			}
+			case BUTTERFLY -> butterfly(ctx, ax, ay, az, side, flapAngle, op, ca, cb, cc);
 			case NONE -> { }
+		}
+	}
+
+	/**
+	 * Butterfly wing: a big rounded fore lobe reaching up and out and a smaller hind lobe below it, both
+	 * filled from the body outward (secondary colour at the root to primary at the edge), with a dark
+	 * border band, an accent eye spot on each lobe and thin veins. Flaps by swinging around the body.
+	 */
+	private void butterfly(WorldCtx ctx, double ax, double ay, double az, int side, float flapAngle, float op, int ca, int cb, int cc) {
+		float s = wingScale.getF();
+		q.rotateY(side * flapAngle * 1.4f);
+		int border = Colors.withAlpha(Colors.scale(cb, 0.35f), op);
+		lobe(ctx, ax, ay, az, side, 0.3f, 1.75f, 1.15f * s, 0.62f, ca, cb, border, cc);  // fore: up and out
+		lobe(ctx, ax, ay, az, side, -1.3f, 0.2f, 0.78f * s, 0.55f, ca, cb, border, cc); // hind: out and down
+	}
+
+	/** One lobe as a fan from the root between angles a0..a1 (wing plane, 0 = straight out, up is positive). */
+	private void lobe(WorldCtx ctx, double ax, double ay, double az, int side, float a0, float a1, float r, float eyeAt, int ca, int cb, int border, int cc) {
+		int n = 16;
+		float[] root = {0, 0};
+		float[] prevIn = null, prevOut = null;
+		for (int i = 0; i <= n; i++) {
+			float t = i / (float) n;
+			float a = Mth.lerp(t, a0, a1);
+			// rounded outline, fullest in the middle of the lobe, a little scalloped
+			float rr = r * (0.55f + 0.45f * Mth.sin(t * Mth.PI)) * (1f + 0.04f * Mth.sin(t * Mth.PI * 6f));
+			float[] out = {Mth.cos(a) * rr, Mth.sin(a) * rr}, in = {Mth.cos(a) * rr * 0.86f, Mth.sin(a) * rr * 0.86f};
+			if (prevIn != null) {
+				tri(ctx, ax, ay, az, side, root, prevIn, in, cb, ca, ca);
+				tri(ctx, ax, ay, az, side, prevIn, prevOut, out, border, border, border);
+				tri(ctx, ax, ay, az, side, prevIn, out, in, border, border, border);
+			}
+			if (i % 4 == 0 && i > 0 && i < n) wingLine(ctx, ax, ay, az, side, 0, 0, in[0], in[1], Colors.withAlpha(border, 0.7f), 1.2f);
+			prevIn = in;
+			prevOut = out;
+		}
+		// eye spot: accent ring with a pale centre
+		float am = Mth.lerp(0.5f, a0, a1), er = r * 0.17f;
+		float ex = Mth.cos(am) * r * eyeAt, ey = Mth.sin(am) * r * eyeAt;
+		for (int i = 0; i < 12; i++) {
+			float b0 = Mth.TWO_PI * i / 12, b1 = Mth.TWO_PI * (i + 1) / 12;
+			float[] c = {ex, ey}, p0 = {ex + Mth.cos(b0) * er, ey + Mth.sin(b0) * er}, p1 = {ex + Mth.cos(b1) * er, ey + Mth.sin(b1) * er};
+			tri(ctx, ax, ay, az, side, c, p0, p1, 0xFFFFFFFF & (cc | 0x00FFFFFF) | (cc & 0xFF000000), cc, cc);
+			float[] q0 = {ex + Mth.cos(b0) * er * 0.45f, ey + Mth.sin(b0) * er * 0.45f}, q1 = {ex + Mth.cos(b1) * er * 0.45f, ey + Mth.sin(b1) * er * 0.45f};
+			tri(ctx, ax, ay, az, side, c, q0, q1, border, border, border);
 		}
 	}
 
@@ -461,20 +808,57 @@ public class Cosmetics extends Module {
 		q.transform(v.set(side * x, y, -z));
 	}
 
-	/** Tapered feather: quad from root to tip, width shrinking to a point, slight depth offset per layer. */
+	private final float[] fp = new float[3 * 9];
+
+	/** Wing-plane point (x, y, depth) to camera-relative coordinates, into fp at slot k. */
+	private void fpt(WorldCtx ctx, double ax, double ay, double az, int side, float x, float y, float z, int k) {
+		local(side, x, y, z);
+		fp[k * 3] = ctx.rx(ax) + v.x * ctx.k();
+		fp[k * 3 + 1] = ctx.ry(ay) + v.y * ctx.k();
+		fp[k * 3 + 2] = ctx.rz(az) + v.z * ctx.k();
+	}
+
+	private void fq(GeoBatch b, int k1, int k2, int k3, int k4, int c1, int c2, int c3, int c4) {
+		b.quad(fp[k1 * 3], fp[k1 * 3 + 1], fp[k1 * 3 + 2], fp[k2 * 3], fp[k2 * 3 + 1], fp[k2 * 3 + 2],
+			fp[k3 * 3], fp[k3 * 3 + 1], fp[k3 * 3 + 2], fp[k4 * 3], fp[k4 * 3 + 1], fp[k4 * 3 + 2], c1, c2, c3, c4);
+	}
+
+	/**
+	 * A feather: a vane that curls slightly toward its tip and cups backward (so the wing has volume),
+	 * widest a little past the root, ending in a point. A shaft runs down the middle: the leading half
+	 * is lighter, the trailing half darker, and each feather's shade varies a touch ({@code id}).
+	 */
 	private void feather(WorldCtx ctx, GeoBatch b, double ax, double ay, double az, int side, float rx, float ry, float ang, float len, float width,
-						 int cRoot, int cTip, float depth) {
-		float dx = Mth.cos(ang), dy = Mth.sin(ang);
-		float nx = -dy, ny = dx; // in-plane perpendicular
-		float tipX = rx + dx * len, tipY = ry + dy * len;
-		local(side, rx + nx * width * 0.5f, ry + ny * width * 0.5f, depth);
-		float x1 = ctx.rx(ax) + v.x, y1 = ctx.ry(ay) + v.y, z1 = ctx.rz(az) + v.z;
-		local(side, rx - nx * width * 0.5f, ry - ny * width * 0.5f, depth);
-		float x2 = ctx.rx(ax) + v.x, y2 = ctx.ry(ay) + v.y, z2 = ctx.rz(az) + v.z;
-		local(side, tipX - nx * width * 0.15f, tipY - ny * width * 0.15f, depth);
-		float x3 = ctx.rx(ax) + v.x, y3 = ctx.ry(ay) + v.y, z3 = ctx.rz(az) + v.z;
-		local(side, tipX, tipY, depth);
-		b.quad(x1, y1, z1, x2, y2, z2, x3, y3, z3, ctx.rx(ax) + v.x, ctx.ry(ay) + v.y, ctx.rz(az) + v.z, cRoot, cRoot, cTip, cTip);
+						 int cRoot, int cTip, float depth, int id) {
+		float curl = 0.22f, cup = 0.06f * len;
+		float jitter = 0.92f + 0.16f * tuft(id, 11);
+		// centre line at t = 0, 0.5, 1 (slots 0, 1, 2), leading edge (3, 4, 5), trailing edge (6, 7, 8)
+		float cx = rx, cy = ry;
+		float[] half = {0.5f, 0.46f, 0.05f};
+		for (int k = 0; k < 3; k++) {
+			float t = k * 0.5f;
+			if (k > 0) {
+				float am = ang + curl * (t - 0.25f);
+				cx += Mth.cos(am) * len * 0.5f;
+				cy += Mth.sin(am) * len * 0.5f;
+			}
+			float at = ang + curl * t, nx = -Mth.sin(at), ny = Mth.cos(at);
+			float z = depth + cup * t * t, w = width * half[k];
+			fpt(ctx, ax, ay, az, side, cx, cy, z, k);
+			fpt(ctx, ax, ay, az, side, cx + nx * w, cy + ny * w, z + cup * 0.3f, 3 + k);
+			fpt(ctx, ax, ay, az, side, cx - nx * w, cy - ny * w, z + cup * 0.3f, 6 + k);
+		}
+		int[] shaft = new int[3], lead = new int[3], trail = new int[3];
+		for (int k = 0; k < 3; k++) {
+			int c = Colors.lerp(cRoot, cTip, k * 0.5f);
+			shaft[k] = Colors.scale(c, 0.8f * jitter);
+			lead[k] = Colors.scale(c, 1.08f * jitter);
+			trail[k] = Colors.scale(c, 0.9f * jitter);
+		}
+		fq(b, 0, 3, 4, 1, shaft[0], lead[0], lead[1], shaft[1]);
+		fq(b, 1, 4, 5, 2, shaft[1], lead[1], lead[2], shaft[2]);
+		fq(b, 6, 0, 1, 7, trail[0], shaft[0], shaft[1], trail[1]);
+		fq(b, 7, 1, 2, 8, trail[1], shaft[1], shaft[2], trail[2]);
 	}
 
 	private void wingLine(WorldCtx ctx, double ax, double ay, double az, int side, float x1, float y1, float x2, float y2, int c, float w) {
@@ -492,11 +876,11 @@ public class Cosmetics extends Module {
 
 	private void tri(WorldCtx ctx, double ax, double ay, double az, int side, float[] p1, float[] p2, float[] p3, int c1, int c2, int c3) {
 		local(side, p1[0], p1[1], 0);
-		float x1 = ctx.rx(ax) + v.x, y1 = ctx.ry(ay) + v.y, z1 = ctx.rz(az) + v.z;
+		float x1 = ctx.rx(ax) + v.x * ctx.k(), y1 = ctx.ry(ay) + v.y * ctx.k(), z1 = ctx.rz(az) + v.z * ctx.k();
 		local(side, p2[0], p2[1], 0);
-		float x2 = ctx.rx(ax) + v.x, y2 = ctx.ry(ay) + v.y, z2 = ctx.rz(az) + v.z;
+		float x2 = ctx.rx(ax) + v.x * ctx.k(), y2 = ctx.ry(ay) + v.y * ctx.k(), z2 = ctx.rz(az) + v.z * ctx.k();
 		local(side, p3[0], p3[1], 0);
-		ctx.fill.tri(x1, y1, z1, x2, y2, z2, ctx.rx(ax) + v.x, ctx.ry(ay) + v.y, ctx.rz(az) + v.z, c1, c2, c3);
+		ctx.fill.tri(x1, y1, z1, x2, y2, z2, ctx.rx(ax) + v.x * ctx.k(), ctx.ry(ay) + v.y * ctx.k(), ctx.rz(az) + v.z * ctx.k(), c1, c2, c3);
 	}
 
 	@Override

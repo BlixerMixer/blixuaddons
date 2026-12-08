@@ -6,6 +6,8 @@
 		"AlwaysFocusedMixin",
 		"AvatarHandMixin",
 		"AvatarSpinMixin",
+		"FontTextureMixin",
+		"GlyphRenderStateMixin",
 		"CameraMixin",
 		"ClientPacketListenerMixin",
 		"EffectFogMixin",

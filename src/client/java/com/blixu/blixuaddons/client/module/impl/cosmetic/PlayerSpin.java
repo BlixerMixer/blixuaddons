@@ -41,14 +41,23 @@ public class PlayerSpin extends Module {
 		return crouchSpam.get() && (Colors.seconds() * crouchRate.getF()) % 1f < 0.5f;
 	}
 
+	/**
+	 * The spin while it should show: on, and not inside the Player Customizer (there you stand still,
+	 * facing the camera, so you can click your cosmetics).
+	 */
+	public static @org.jspecify.annotations.Nullable PlayerSpin showing() {
+		if (com.blixu.blixuaddons.client.feature.PlayerEditorCamera.active()) return null;
+		return ModuleManager.active(PlayerSpin.class);
+	}
+
 	/** For cosmetics drawn on the body: the active override, or the real body yaw. */
 	public static float bodyYaw(float real) {
-		PlayerSpin s = ModuleManager.active(PlayerSpin.class);
+		PlayerSpin s = showing();
 		return s == null ? real : s.bodyYaw();
 	}
 
 	public static boolean crouching(boolean real) {
-		PlayerSpin s = ModuleManager.active(PlayerSpin.class);
+		PlayerSpin s = showing();
 		return s == null ? real : real || s.crouching();
 	}
 }
