@@ -121,7 +121,7 @@ public final class GlowModelRenderer extends PictureInPictureRenderer<GlowModelS
 
 	/** The world's glow chain on our two targets; its result ends up in the outline target. */
 	private void glow(GlowModelState s, int w, int h, int guiScale) {
-		PostChain chain = Minecraft.getInstance().getShaderManager().getPostChain(GlowStyle.current().postChain, LevelTargetBundle.OUTLINE_TARGETS);
+		PostChain chain = nextChain(GlowStyle.current().postChain);
 		if (chain == null || main == null || mask == null) return;
 		PostFx.writeUniforms(chain, "GlowConfig", GlowStyle.uniforms());
 		// fixed aura radius in pixels (PxPerBlock 0): an orthographic preview has no distance to scale it by
@@ -158,6 +158,49 @@ public final class GlowModelRenderer extends PictureInPictureRenderer<GlowModelS
 		}
 	}
 
+	/**
+	 * Our own copies of the glow chain, used in turn. Every run of a post pass rotates its 3-slot uniform
+	 * ring buffer; a 4th run of one chain in a frame waits on a fence of the frame still being recorded,
+	 * which Vulkan refuses (crash). Sharing the world's chain with several previews hit exactly that.
+	 */
+	private static final int CHAINS = 4;
+	private final PostChain[] chains = new PostChain[CHAINS];
+	private @Nullable Identifier chainId;
+	private int nextChain;
+	private final Projection chainProjection = new Projection();
+	private final ProjectionMatrixBuffer chainProjectionBuffer = new ProjectionMatrixBuffer("blixuaddons glow preview chain");
+
+	// shortcut: chains are rebuilt only when the glow style changes, not on F3+T; reopen the style to refresh shader edits
+	private @Nullable PostChain nextChain(Identifier id) {
+		if (!id.equals(chainId)) {
+			closeChains();
+			chainId = id;
+			try {
+				Minecraft mc = Minecraft.getInstance();
+				var file = net.minecraft.resources.FileToIdConverter.json("post_effect").idToFile(id);
+				try (var reader = mc.getResourceManager().getResourceOrThrow(file).openAsReader()) {
+					var config = net.minecraft.client.renderer.PostChainConfig.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,
+						com.google.gson.JsonParser.parseReader(reader)).getOrThrow();
+					for (int i = 0; i < CHAINS; i++)
+						chains[i] = PostChain.load(config, mc.getTextureManager(), LevelTargetBundle.OUTLINE_TARGETS, id, chainProjection, chainProjectionBuffer);
+				}
+			} catch (Exception e) {
+				com.blixu.blixuaddons.BlixuAddons.LOGGER.warn("Glow preview: couldn't load post chain {}", id, e);
+				closeChains();
+			}
+		}
+		PostChain chain = chains[nextChain];
+		nextChain = (nextChain + 1) % CHAINS;
+		return chain;
+	}
+
+	private void closeChains() {
+		for (int i = 0; i < CHAINS; i++) {
+			if (chains[i] != null) chains[i].close();
+			chains[i] = null;
+		}
+	}
+
 	/** Vanilla's outline blit (screenquad + blit_screen) with a blend that also accumulates alpha. */
 	private static final com.mojang.blaze3d.pipeline.RenderPipeline COMPOSITE = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
 		.withLocation(com.blixu.blixuaddons.BlixuAddons.id("pipeline/glow_preview_composite"))
@@ -185,5 +228,7 @@ public final class GlowModelRenderer extends PictureInPictureRenderer<GlowModelS
 		if (mask != null) mask.destroyBuffers();
 		pool.close();
 		projectionBuffer.close();
+		closeChains();
+		chainProjectionBuffer.close();
 	}
 }
