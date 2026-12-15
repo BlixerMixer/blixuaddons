@@ -23,6 +23,7 @@ public abstract class ProjectionMixin {
 		if (s == null || height <= 0f) return width;
 		Window window = Minecraft.getInstance().getWindow();
 		if ((int) width != window.getWidth() || (int) height != window.getHeight()) return width;
-		return height * s.aspect();
+		Float aspect = s.aspect();
+		return aspect == null ? width : height * aspect;
 	}
 }
