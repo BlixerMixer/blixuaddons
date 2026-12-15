@@ -33,6 +33,7 @@
 		"MouseHandlerMixin",
 		"OutlineDepthMixin",
 		"ParticleEngineMixin",
+		"ProjectionMixin",
 		"PostChainAccessor",
 		"PostPassAccessor",
 		"PostPassMixin",

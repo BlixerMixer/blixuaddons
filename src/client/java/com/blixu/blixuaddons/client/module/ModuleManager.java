@@ -95,6 +95,7 @@ public final class ModuleManager {
 		register(new Freelook());
 		register(new com.blixu.blixuaddons.client.module.impl.camera.ThirdPersonAim());
 		register(new CameraTweaks());
+		register(new com.blixu.blixuaddons.client.module.impl.camera.StretchedResolution());
 	}
 
 	private static void register(Module module) {
